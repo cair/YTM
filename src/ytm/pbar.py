@@ -22,7 +22,7 @@ KWARGS: dict = {
 
 
 def set_config(**kwargs) -> None:
-    """Change the progress bar's tqdm options, e.g. `set_config(bar_format="...")`."""
+    """Change the progress bar's tqdm options, e.g. ``set_config(bar_format="...")``."""
     KWARGS.update(kwargs)
 
 

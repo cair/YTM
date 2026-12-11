@@ -67,7 +67,7 @@ def test_extreme_guided_learning_rate_keeps_weights_finite_and_clipped(device, l
 
 @pytest.mark.parametrize("value", ["grad", "delta_l"])
 def test_fb_signal_is_deprecated_and_ignored(value):
-    with pytest.warns(FutureWarning, match="fb_signal is deprecated"):
+    with pytest.warns(FutureWarning, match="fb_signal` is deprecated"):
         tm = guided("multi", fb_signal=value)
     assert tm.config.delta_l_method == "exact" and tm.config.fb_signal is None
 
@@ -78,7 +78,7 @@ def test_old_pickle_with_fb_signal_loads():
     tm = guided("multi")
     state = tm.__getstate__()
     state["config"]["fb_signal"] = "delta_l"
-    with pytest.warns(FutureWarning, match="fb_signal is deprecated"):
+    with pytest.warns(FutureWarning, match="fb_signal` is deprecated"):
         tm.__setstate__(state)
     assert tm.config.fb_signal is None and pickle.loads(pickle.dumps(tm)).config.fb_signal is None
 

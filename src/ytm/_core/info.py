@@ -278,7 +278,7 @@ class ClauseInfo:
         return cells
 
     def _parse_sort(self, sort: str) -> tuple[int, list[tuple[str, bool]]]:
-        """Parse `sort` into (class whose weight sign splits the sections, [(key, reversed), ...])."""
+        """Parse ``sort`` into (class whose weight sign splits the sections, [(key, reversed), ...])."""
         cfg = self.config
         n_classes = cfg.n_classes
         sec_class = None

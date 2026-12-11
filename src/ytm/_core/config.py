@@ -388,7 +388,7 @@ class BaseTMConfig:
 """
 
     def prepare_X(self, X: np.ndarray) -> np.ndarray:
-        """Check X against the feature bounds and shift it to `[0, therm_bits]`, shaped `(N, *self._dim)`."""
+        """Check X against the feature bounds and shift it to ``[0, therm_bits]``, shaped ``(N, *self._dim)``."""
         X = np.asarray(X, order="C")
 
         # number of features match

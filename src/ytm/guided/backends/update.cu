@@ -12,6 +12,7 @@
 #define FB_T2 3
 
 #define DELTA_L_METHOD_EXACT 0
+#define DELTA_L_METHOD_FIRST_ORDER 1
 #define DELTA_L_METHOD DELTA_L_METHOD_EXACT
 
 INLINE_FN void compute_loss(const float* RESTRICT y, const float* RESTRICT y_hat, float* RESTRICT grad,
@@ -60,6 +61,18 @@ extern "C" __global__ void compute_loss_neg_ck(const float* __restrict__ y_hat_n
         float loss = 0.0f;
         compute_loss(y, &y_hat_neg_ck[clause_id * (ull)CLASSES], nullptr, &loss);
         loss_neg_ck[clause_id] = loss;
+    }
+}
+
+extern "C" __global__ void first_order_loss_neg_ck(const float* __restrict__ loss, const float* __restrict__ grad,
+                                                   const float* __restrict__ clause_weights,
+                                                   const int8_t* __restrict__ clause_output,
+                                                   float* __restrict__ loss_neg_ck) {
+    GRID_STRIDE_LOOP(clause, (ull)TOTAL_CLAUSES) {
+        float s = 0.0f;
+        ull class_id;
+        LOOP_CLASS_ID(class_id, clause) { s += grad[class_id] * clause_weights[weight_offset(class_id, clause)]; }
+        loss_neg_ck[clause] = *loss + (clause_output[clause] ? s : -s) / NORM;
     }
 }
 

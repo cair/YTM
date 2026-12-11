@@ -11,6 +11,7 @@
 #define FB_T2 3
 
 #define DELTA_L_METHOD_EXACT 0
+#define DELTA_L_METHOD_FIRST_ORDER 1
 #define DELTA_L_METHOD DELTA_L_METHOD_EXACT
 
 INLINE_FN void compute_loss(const float* restrict y, const float* restrict y_hat, float* restrict grad,
@@ -52,6 +53,17 @@ void compute_loss_neg_ck(const float* restrict y_hat_neg_ck, const float* restri
         float loss = 0.0f;
         compute_loss(y, &y_hat_neg_ck[clause_id * (ull)CLASSES], NULL, &loss);
         loss_neg_ck[clause_id] = loss;
+    }
+}
+
+void first_order_loss_neg_ck(const float* restrict loss, const float* restrict grad, const float* restrict clause_weights,
+                             const int8_t* restrict clause_output, float* restrict loss_neg_ck) {
+#pragma omp parallel for schedule(static) num_threads(ytm_n_threads)
+    for (ull clause = 0; clause < (ull)TOTAL_CLAUSES; clause++) {
+        float s = 0.0f;
+        ull class_id;
+        LOOP_CLASS_ID(class_id, clause) { s += grad[class_id] * clause_weights[weight_offset(class_id, clause)]; }
+        loss_neg_ck[clause] = *loss + (clause_output[clause] ? s : -s) / NORM;
     }
 }
 

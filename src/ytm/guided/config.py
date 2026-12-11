@@ -12,6 +12,7 @@ from .backends.act_loss import ActLoss, SoftmaxCE
 
 class DeltaLMethod(IntEnum):
     EXACT = 0
+    FIRST_ORDER = 1
 
 
 class ActFn(IntEnum):
@@ -49,11 +50,17 @@ class TMConfig(BaseTMConfig):
     """Output activation and loss. Its activation must be ``"softmax"``, ``"sigmoid"`` or
     ``"identity"``. Default ``SoftmaxCE()``."""
 
-    delta_l_method: Literal["exact"] = "exact"
+    delta_l_method: Literal["exact", "first-order"] = "exact"
     """How ``delta_L``, the change in loss when a clause output flips, is computed.
 
     - ``"exact"``: the loss is recomputed with the clause's weights added to or removed from every class vote. Costs
       ``total_clauses * n_classes`` work per sample.
+    - ``"first-order"``: first-order Taylor estimate of ``delta_L``,
+      ``delta_L_j ~ -s_j * sum_c grad_c * w_cj / NORM``, with ``s_j = +1`` if clause ``j`` fires, else ``-1``,
+      ``grad = -dL/dz`` and ``z = votes / NORM``. One product of the gradient and the weights per sample. Close to
+      exact while one clause changes ``votes / NORM`` by much less than 1. The Taylor remainder grows as a single
+      clause weight approaches ``NORM`` (``n_clauses / 2``, or ``n_clauses`` without negative clauses). Then use
+      ``"exact"``.
     """
 
     fb_signal: str | None = None
@@ -85,7 +92,7 @@ class TMConfig(BaseTMConfig):
         methods = [m.lower().replace("_", "-") for m in DeltaLMethod.__members__]
         assert self.delta_l_method in methods, f"delta_l_method must be one of {methods}, got {self.delta_l_method!r}"
         if self.fb_signal is not None:
-            removed = "`grad` is ignored, " if self.fb_signal == "grad" else "`delta_l` is always used, "
+            removed = "`grad` is ignored," if self.fb_signal == "grad" else "`delta_l` is always used,"
             warnings.warn(f"`fb_signal` is deprecated and will be removed in a future release; {removed} continuing with `delta_l`", FutureWarning, stacklevel=2)
             self.fb_signal = None
 
@@ -121,5 +128,5 @@ class T_Config(T_BaseTMConfig, T_DeviceConfig, total=False):
     lambda_: float
     weight_init: Literal["random"] | float | str
     act_loss: ActLoss
-    delta_l_method: Literal["exact"]
+    delta_l_method: Literal["exact", "first-order"]
     fb_signal: str | None

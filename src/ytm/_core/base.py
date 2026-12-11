@@ -59,7 +59,7 @@ class BaseTM(abc.ABC):
         self.dev.set_threads(max(1, n))
 
     def __getstate__(self) -> dict:
-        """Config is saved as its constructor arguments, minus `ta_init`: its only use is at construction."""
+        """Config is saved as its constructor arguments, minus ``ta_init``: its only use is at construction."""
         cfg = self.config
         return {
             "config": {f.name: getattr(cfg, f.name) for f in fields(cfg) if f.init and f.name != "ta_init"},
@@ -67,7 +67,7 @@ class BaseTM(abc.ABC):
         }
 
     def __setstate__(self, state: dict) -> None:
-        """Unpickling always lands on `cpu:1`; use `.to()` afterwards to move it."""
+        """Unpickling always lands on ``cpu:1``; use ``.to()`` afterwards to move it."""
         cfg = self._config_cls()(**state["config"])
         self.dev = self._build_device(cfg, DeviceConfig(), state["params"])
 

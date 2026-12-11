@@ -4,7 +4,7 @@ import cupy as cp
 import numpy as np
 
 from ..._core.backends.cuda import CUDADevice as CoreCUDADevice
-from ..config import TMConfig
+from ..config import DeltaLMethod, TMConfig
 from .buffers import GuidedFitBuffers
 
 
@@ -30,15 +30,20 @@ class CUDADevice(CoreCUDADevice[GuidedFitBuffers, TMConfig]):
         self.cu.votes_activation(1, (buf.votes, buf.y_hat))
         self.cu.loss_gradient(1, (buf.y_hat, buf.Y[e], buf.grad, buf.loss))
 
-        self.cu.compute_votes_neg_ck(
-            cfg._total_clauses * cfg.n_classes,
-            (buf.votes, self.clause_weights, buf.clause_output, buf.votes_neg_ck),
-        )
-        self.cu.votes_activation_batch(
-            cfg._total_clauses,
-            (buf.votes_neg_ck, np.int32(cfg._total_clauses), buf.y_hat_neg_ck),
-        )
-        self.cu.compute_loss_neg_ck(cfg._total_clauses, (buf.y_hat_neg_ck, buf.Y[e], buf.loss_neg_ck))
+        if cfg._delta_l_method == DeltaLMethod.EXACT:
+            self.cu.compute_votes_neg_ck(
+                cfg._total_clauses * cfg.n_classes,
+                (buf.votes, self.clause_weights, buf.clause_output, buf.votes_neg_ck),
+            )
+            self.cu.votes_activation_batch(
+                cfg._total_clauses,
+                (buf.votes_neg_ck, np.int32(cfg._total_clauses), buf.y_hat_neg_ck),
+            )
+            self.cu.compute_loss_neg_ck(cfg._total_clauses, (buf.y_hat_neg_ck, buf.Y[e], buf.loss_neg_ck))
+        else:
+            self.cu.first_order_loss_neg_ck(
+                cfg._total_clauses, (buf.loss, buf.grad, self.clause_weights, buf.clause_output, buf.loss_neg_ck)
+            )
         self.cu.decide_feedback_delta_l(
             cfg._total_clauses,
             (

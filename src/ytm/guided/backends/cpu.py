@@ -5,7 +5,7 @@ import numpy as np
 
 from ..._core.backends.cpu import CPUDevice as CoreCPUDevice
 from ..._core.backends.cpu import float_p
-from ..config import TMConfig
+from ..config import DeltaLMethod, TMConfig
 from .buffers import GuidedFitBuffers
 
 
@@ -32,9 +32,12 @@ class CPUDevice(CoreCPUDevice[GuidedFitBuffers, TMConfig]):
         self.lib.votes_activation(buf.p_votes, buf.p_y_hat)
         self.lib.loss_gradient(buf.p_y_hat, p_Y_e, buf.p_grad, buf.p_loss)
 
-        self.lib.compute_votes_neg_ck(buf.p_votes, self.p_clause_weights, buf.p_clause_output, buf.p_votes_neg_ck)
-        self.lib.votes_activation_batch(buf.p_votes_neg_ck, c_int(cfg._total_clauses), buf.p_y_hat_neg_ck)
-        self.lib.compute_loss_neg_ck(buf.p_y_hat_neg_ck, p_Y_e, buf.p_loss_neg_ck)
+        if cfg._delta_l_method == DeltaLMethod.EXACT:
+            self.lib.compute_votes_neg_ck(buf.p_votes, self.p_clause_weights, buf.p_clause_output, buf.p_votes_neg_ck)
+            self.lib.votes_activation_batch(buf.p_votes_neg_ck, c_int(cfg._total_clauses), buf.p_y_hat_neg_ck)
+            self.lib.compute_loss_neg_ck(buf.p_y_hat_neg_ck, p_Y_e, buf.p_loss_neg_ck)
+        else:
+            self.lib.first_order_loss_neg_ck(buf.p_loss, buf.p_grad, self.p_clause_weights, buf.p_clause_output, buf.p_loss_neg_ck)
         self.lib.decide_feedback_delta_l(
             buf.p_rng_keys,
             c_int(e),

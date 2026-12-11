@@ -136,7 +136,7 @@ def test_dropped_clauses_get_no_feedback(device):
 
 @pytest.mark.parametrize("coalesced", [True, False], ids=["coalesced", "per-class"])
 @pytest.mark.parametrize("threads", [1, 4])
-@pytest.mark.parametrize("model", ["discrete", "guided-exact"])
+@pytest.mark.parametrize("model", ["discrete", "guided-exact", "guided-first-order"])
 def test_decide_lists_each_clause_with_feedback_once(device, model, coalesced, threads):
     """The T1b list and the T1a/T2 list hold each clause with feedback once, any order, with its counts over classes.
 
@@ -200,7 +200,7 @@ def _assert_fb_lists(tm, buf, fb):
             assert np.array_equal(host(tm, cnt)[:n][order], want[listed])
 
 
-@pytest.mark.parametrize("model", ["discrete", "guided-exact"])
+@pytest.mark.parametrize("model", ["discrete", "guided-exact", "guided-first-order"])
 def test_update_touches_only_listed_clauses(device, model):
     """Every clause gets Type I-a, but only the listed ones may change.
 
@@ -340,3 +340,30 @@ def test_non_coalesced_class_sampling_per_bank(device):
     assert counts[0] == TRIALS
     for c in range(1, n):
         assert stats.binomtest(int(counts[c]), TRIALS, p).pvalue > ALPHA, c
+
+
+def _loss_neg_ck(device, method, coalesced):
+    """Base loss and per clause loss with the clause output flipped, small weights (max |w| / NORM = 0.01)."""
+    from ytm.guided.backends.act_loss import SigmoidBCE
+
+    tm = guided("multi", device, n_clauses=2000, n_classes=10, act_loss=SigmoidBCE(), delta_l_method=method, coalesced=coalesced)
+    cfg = tm.config
+    rng = np.random.default_rng(0)
+    states = np.where(rng.random((cfg._total_clauses, cfg._n_literals)) < 0.2, cfg._include_state, cfg._include_state - 1)
+    set_ta_states(tm, states)
+    set_weights(tm, rng.uniform(-10.0, 10.0, size=host(tm, tm.dev.clause_weights).shape))
+    buf = make_buffers(tm, [[1, 0, 1, 0]], [np.eye(10)[3]])
+    decide_feedback(tm, buf, rng.normal(0.0, 1000.0, size=10))
+    return float(host(tm, buf.loss)[0]), host(tm, buf.loss_neg_ck), buf
+
+
+@pytest.mark.parametrize("coalesced", [True, False], ids=["coalesced", "per-class"])
+def test_first_order_delta_l_matches_exact_for_small_steps(device, coalesced):
+    loss_e, neg_e, _ = _loss_neg_ck(device, "exact", coalesced)
+    loss_f, neg_f, buf = _loss_neg_ck(device, "first-order", coalesced)
+    assert loss_e == loss_f
+    dl_e, dl_f = loss_e - neg_e, loss_f - neg_f
+    assert np.corrcoef(dl_e, dl_f)[0, 1] > 0.999
+    big = np.abs(dl_e) > np.median(np.abs(dl_e))
+    assert np.all(np.sign(dl_e[big]) == np.sign(dl_f[big]))
+    assert buf.votes_neg_ck is None and buf.y_hat_neg_ck is None
