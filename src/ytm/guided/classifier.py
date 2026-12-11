@@ -35,9 +35,9 @@ class Classifier(BaseTM):
         X : array-like of int, shape ``(N, *dim)`` or ``(N, prod(dim))``
             Inputs, each feature within ``[feat_mins, feat_maxs]``.
 
-        Y : array-like of int
-            Targets: class labels of shape (N,) in ``[0, n_classes)``, or one-hot or multi-hot of
-            shape (N, n_classes). For ``BinaryTM``, 0 or 1 of shape (N,).
+        Y : array-like
+            Targets: class labels of shape (N,) in ``[0, n_classes)``, or targets in ``[0, 1]`` of shape
+            (N, n_classes): one-hot, multi-hot or soft. For ``BinaryTM``, targets in ``[0, 1]`` of shape (N,).
 
         shuffle : bool, default=True
             Visit the samples in a random order.

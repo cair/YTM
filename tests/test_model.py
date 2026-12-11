@@ -1,6 +1,7 @@
 import copy
 import ctypes
 import pickle
+import warnings
 
 import numpy as np
 import pytest
@@ -136,3 +137,50 @@ def test_auto_batched_inference_matches_one_batch(device, make, monkeypatch):
     batched = (tm.score(X), tm.transform(X), tm.transform_patchwise(X), tm.wac(X, target, +1))
     for a, b in zip(whole, batched, strict=True):
         np.testing.assert_array_equal(a, b)
+
+
+def _soft_xy(n_classes):
+    rng = np.random.default_rng(0)
+    X = (rng.random((40, 4)) < 0.5).astype(np.uint32)
+    Y = rng.random((40, n_classes)).astype(np.float32)
+    return X, Y / Y.sum(axis=1, keepdims=True) if n_classes > 1 else Y
+
+
+@pytest.mark.parametrize("kind", ["binary", "multi"])
+def test_guided_soft_targets_fit_like_fit_epoch(device, kind):
+    a, b = guided(kind, device), guided(kind, device)
+    X, Y = _soft_xy(a.config.n_classes)
+    a.fit(X, Y[:, 0] if kind == "binary" else Y, shuffle=False)
+    b.fit_epoch(b.config.prepare_X(X), Y, 0.0, False, lr=b.config.lr, lambda_=b.config.lambda_)
+    for arr in ("ta_states", "clause_weights"):
+        assert np.array_equal(np.asarray(a.dev._to_host(getattr(a.dev, arr))), np.asarray(b.dev._to_host(getattr(b.dev, arr))))
+
+
+@pytest.mark.parametrize("bad", [1.5, -0.1, np.nan])
+def test_guided_targets_outside_unit_interval_rejected(bad):
+    tm = guided("multi")
+    X, Y = _soft_xy(tm.config.n_classes)
+    Y[3, 1] = bad
+    with pytest.raises(AssertionError, match=r"Targets must be in \[0, 1\]"):
+        tm.fit(X, Y)
+
+
+def test_sample_ta_init_picks_soft_targets_by_threshold():
+    from ytm import SampleTAInit
+
+    X, Y = _soft_xy(3)
+    a = guided("multi", n_clauses=8, coalesced=False, ta_init=SampleTAInit(X, Y))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        b = guided("multi", n_clauses=8, coalesced=False, ta_init=SampleTAInit(X, (Y >= 0.5).astype(np.float32)))
+    assert np.array_equal(np.asarray(a.dev.ta_states), np.asarray(b.dev.ta_states))
+
+
+def test_softmax_targets_not_summing_to_one_warn_and_fit():
+    tm = guided("multi")
+    X, Y = _soft_xy(tm.config.n_classes)
+    with pytest.warns(UserWarning, match="do not sum to 1"):
+        tm.fit(X, Y * 0.5)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        tm.fit(X, Y)

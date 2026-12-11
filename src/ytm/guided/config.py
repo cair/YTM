@@ -3,6 +3,8 @@ from dataclasses import dataclass, field
 from enum import IntEnum
 from typing import Literal
 
+import numpy as np
+
 from .._core.config import BaseTMConfig, T_BaseTMConfig, enum_to_header
 from .._core.device_config import T_DeviceConfig
 from .backends.act_loss import ActLoss, SoftmaxCE
@@ -89,6 +91,19 @@ class TMConfig(BaseTMConfig):
 
         self._act_fn = ActFn[self.act_loss.act.upper()]
         self._delta_l_method = DeltaLMethod[self.delta_l_method.upper().replace("-", "_")]
+
+    def prepare_Y(self, Y: np.ndarray) -> np.ndarray:
+        """Check Y and convert it to one row of targets per sample. Class labels become one-hot; targets of shape
+        (N, n_classes), or (N,) for one class, are kept as given (one-hot, multi-hot or soft), each in ``[0, 1]``."""
+        n_classes = self.n_classes
+        Y = np.asarray(Y, order="C")
+        if (Y.ndim == 2 and Y.shape[1] == n_classes) or n_classes == 1:
+            Y = Y.reshape(-1, n_classes)
+            assert np.all((Y >= 0) & (Y <= 1)), "Targets must be in [0, 1]."
+            if self.act_loss.act == "softmax" and not np.allclose(Y.sum(axis=1), 1.0, atol=1e-4):
+                warnings.warn("Targets do not sum to 1 per sample, but the activation is softmax.", UserWarning, stacklevel=2)
+            return Y
+        return super().prepare_Y(Y)
 
     def _build_header(self):
         super()._build_header()

@@ -173,7 +173,7 @@ class SampleTAInit(TAInit):
 
     def __call__(self, rng: np.random.Generator, cfg: "BaseTMConfig", weights: np.ndarray | None = None) -> np.ndarray:
         X = cfg.prepare_X(self.X)
-        Y = None if self.Y is None else cfg.prepare_Y(self.Y).astype(bool)
+        Y = None if self.Y is None else cfg.prepare_Y(self.Y) >= 0.5
 
         cls = self._pick_class(rng, cfg)
         if weights is None:
