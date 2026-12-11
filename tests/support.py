@@ -119,10 +119,9 @@ def fb_counts_from_dense(tm, fb, fb_type) -> np.ndarray:
 
 
 def dense_fb_shape(tm) -> tuple[int, ...]:
-    """Shape of a dense per clause feedback array: (n_clauses, n_classes), or (total_clauses,) for guided delta_l."""
+    """Shape of a dense per clause feedback array: (n_clauses, n_classes), or (total_clauses,) for guided."""
     cfg = tm.config
-    fb_signal = getattr(cfg, "_fb_signal", None)
-    if fb_signal is not None and fb_signal.name == "DELTA_L":
+    if getattr(cfg, "_delta_l_method", None) is not None:
         return (cfg._total_clauses,)
     return (cfg._n_clauses, cfg.n_classes)
 

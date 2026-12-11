@@ -65,9 +65,27 @@ def test_extreme_guided_learning_rate_keeps_weights_finite_and_clipped(device, l
         assert np.abs(host(tm, tm.dev.clause_weights)).max() == tm.config.max_weight
 
 
-def test_fb_signal_grad_rejected():
-    with pytest.raises(AssertionError, match="fb_signal must be one of"):
-        guided("multi", fb_signal="grad")
+@pytest.mark.parametrize("value", ["grad", "delta_l"])
+def test_fb_signal_is_deprecated_and_ignored(value):
+    with pytest.warns(FutureWarning, match="fb_signal is deprecated"):
+        tm = guided("multi", fb_signal=value)
+    assert tm.config.delta_l_method == "exact" and tm.config.fb_signal is None
+
+
+def test_old_pickle_with_fb_signal_loads():
+    import pickle
+
+    tm = guided("multi")
+    state = tm.__getstate__()
+    state["config"]["fb_signal"] = "delta_l"
+    with pytest.warns(FutureWarning, match="fb_signal is deprecated"):
+        tm.__setstate__(state)
+    assert tm.config.fb_signal is None and pickle.loads(pickle.dumps(tm)).config.fb_signal is None
+
+
+def test_invalid_delta_l_method_rejected():
+    with pytest.raises(AssertionError, match="delta_l_method must be one of"):
+        guided("multi", delta_l_method="grad")
 
 
 @pytest.mark.parametrize("make", [discrete, guided], ids=["discrete", "guided"])

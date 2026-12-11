@@ -10,8 +10,8 @@
 #define FB_T1B 2
 #define FB_T2 3
 
-#define FB_SIGNAL_DELTA_L 1
-#define FB_SIGNAL FB_SIGNAL_DELTA_L
+#define DELTA_L_METHOD_EXACT 0
+#define DELTA_L_METHOD DELTA_L_METHOD_EXACT
 
 INLINE_FN void compute_loss(const float* restrict y, const float* restrict y_hat, float* restrict grad,
                             float* restrict loss) {}

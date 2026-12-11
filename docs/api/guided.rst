@@ -24,7 +24,7 @@ Configuration
 
    TMConfig
    ActFn
-   FbSignal
+   DeltaLMethod
 
 Activations and losses
 ----------------------

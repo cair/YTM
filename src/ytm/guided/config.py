@@ -1,3 +1,4 @@
+import warnings
 from dataclasses import dataclass, field
 from enum import IntEnum
 from typing import Literal
@@ -7,8 +8,8 @@ from .._core.device_config import T_DeviceConfig
 from .backends.act_loss import ActLoss, SoftmaxCE
 
 
-class FbSignal(IntEnum):
-    DELTA_L = 1
+class DeltaLMethod(IntEnum):
+    EXACT = 0
 
 
 class ActFn(IntEnum):
@@ -46,11 +47,15 @@ class TMConfig(BaseTMConfig):
     """Output activation and loss. Its activation must be ``"softmax"``, ``"sigmoid"`` or
     ``"identity"``. Default ``SoftmaxCE()``."""
 
-    fb_signal: Literal["delta_l"] = "delta_l"
-    """Signal that decides clause feedback.
+    delta_l_method: Literal["exact"] = "exact"
+    """How ``delta_L``, the change in loss when a clause output flips, is computed.
 
-    - ``"delta_l"``: change in loss when the clause output flips.
+    - ``"exact"``: the loss is recomputed with the clause's weights added to or removed from every class vote. Costs
+      ``total_clauses * n_classes`` work per sample.
     """
+
+    fb_signal: str | None = None
+    """Deprecated and ignored: ``delta_L`` always decides clause feedback. Will be removed in a future release."""
 
     def _derive_vars(self):
         super()._derive_vars()
@@ -75,20 +80,23 @@ class TMConfig(BaseTMConfig):
             assert w is None or len(w) == self.n_classes, (
                 f"act_loss.{name} must have one entry per class ({self.n_classes}), got {len(w)}"
             )
-        assert self.fb_signal.upper() in FbSignal.__members__, (
-            f"fb_signal must be one of {[m.lower() for m in FbSignal.__members__]}, got {self.fb_signal!r}"
-        )
+        methods = [m.lower().replace("_", "-") for m in DeltaLMethod.__members__]
+        assert self.delta_l_method in methods, f"delta_l_method must be one of {methods}, got {self.delta_l_method!r}"
+        if self.fb_signal is not None:
+            removed = "`grad` is ignored, " if self.fb_signal == "grad" else "`delta_l` is always used, "
+            warnings.warn(f"`fb_signal` is deprecated and will be removed in a future release; {removed} continuing with `delta_l`", FutureWarning, stacklevel=2)
+            self.fb_signal = None
 
         self._act_fn = ActFn[self.act_loss.act.upper()]
-        self._fb_signal = FbSignal[self.fb_signal.upper()]
+        self._delta_l_method = DeltaLMethod[self.delta_l_method.upper().replace("-", "_")]
 
     def _build_header(self):
         super()._build_header()
         self._header += f"""
-{enum_to_header("FB_SIGNAL", FbSignal)}
+{enum_to_header("DELTA_L_METHOD", DeltaLMethod)}
 {enum_to_header("ACT", ActFn)}
 
-#define FB_SIGNAL {self._fb_signal.value}
+#define DELTA_L_METHOD {self._delta_l_method.value}
 #define ACT_FN {self._act_fn.value}
 """
 
@@ -98,4 +106,5 @@ class T_Config(T_BaseTMConfig, T_DeviceConfig, total=False):
     lambda_: float
     weight_init: Literal["random"] | float | str
     act_loss: ActLoss
-    fb_signal: Literal["delta_l"]
+    delta_l_method: Literal["exact"]
+    fb_signal: str | None

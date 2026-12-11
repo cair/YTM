@@ -4,7 +4,7 @@ from typing import Any, cast
 import numpy as np
 
 from ..._core.backends.buffers import FitBuffers
-from ..config import FbSignal, TMConfig
+from ..config import DeltaLMethod, TMConfig
 
 
 @dataclass(kw_only=True)
@@ -27,11 +27,11 @@ class GuidedFitBuffers(FitBuffers):
         config's.
 
     votes_neg_ck, y_hat_neg_ck : array of shape (total_clauses, n_classes)
-        Votes and activations if each clause's output were flipped. ``fb_signal="delta_l"`` only,
+        Votes and activations if each clause's output were flipped. ``delta_l_method="exact"`` only,
         else None.
 
     loss_neg_ck : array of shape (total_clauses,)
-        Loss if each clause's output were flipped. ``fb_signal="delta_l"`` only, else None.
+        Loss if each clause's output were flipped. ``delta_l_method="exact"`` only, else None.
     """
 
     grad: Any = field(init=False)  # (n_classes,) loss gradient w.r.t. votes for the current sample
@@ -39,9 +39,9 @@ class GuidedFitBuffers(FitBuffers):
     loss: Any = field(init=False)  # (1,) loss for the current sample
     lr: float = field(init=False, default=0.0)  # resolved once per epoch: the call's override, or config.lr
     lambda_: float = field(init=False, default=0.0)  # resolved once per epoch: the call's override, or config.lambda_
-    votes_neg_ck: Any = field(init=False, default=None)  # (total_clauses, n_classes) counterfactual votes, delta_l only
-    y_hat_neg_ck: Any = field(init=False, default=None)  # (total_clauses, n_classes) counterfactual activations, delta_l only
-    loss_neg_ck: Any = field(init=False, default=None)  # (total_clauses,) counterfactual loss, delta_l only
+    votes_neg_ck: Any = field(init=False, default=None)  # (total_clauses, n_classes) counterfactual votes, exact only
+    y_hat_neg_ck: Any = field(init=False, default=None)  # (total_clauses, n_classes) counterfactual activations, exact only
+    loss_neg_ck: Any = field(init=False, default=None)  # (total_clauses,) counterfactual loss, exact only
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -49,7 +49,7 @@ class GuidedFitBuffers(FitBuffers):
         self.grad = xp.empty(cfg.n_classes, dtype=np.float32)
         self.y_hat = xp.empty(cfg.n_classes, dtype=np.float32)
         self.loss = xp.empty(1, dtype=np.float32)
-        if cfg._fb_signal == FbSignal.DELTA_L:
+        if cfg._delta_l_method == DeltaLMethod.EXACT:
             self.votes_neg_ck = xp.empty((cfg._total_clauses, cfg.n_classes), dtype=np.float32)
             self.y_hat_neg_ck = xp.empty((cfg._total_clauses, cfg.n_classes), dtype=np.float32)
             self.loss_neg_ck = xp.empty(cfg._total_clauses, dtype=np.float32)

@@ -136,7 +136,7 @@ def test_dropped_clauses_get_no_feedback(device):
 
 @pytest.mark.parametrize("coalesced", [True, False], ids=["coalesced", "per-class"])
 @pytest.mark.parametrize("threads", [1, 4])
-@pytest.mark.parametrize("model", ["discrete", "guided-delta_l"])
+@pytest.mark.parametrize("model", ["discrete", "guided-exact"])
 def test_decide_lists_each_clause_with_feedback_once(device, model, coalesced, threads):
     """The T1b list and the T1a/T2 list hold each clause with feedback once, any order, with its counts over classes.
 
@@ -151,7 +151,7 @@ def test_decide_lists_each_clause_with_feedback_once(device, model, coalesced, t
         tm = discrete("multi", dev, **kw)
         Y, votes = [[50.0, -50.0, -50.0]], [-50.0, 50.0, 50.0]  # |prob| = 0.5, a mix of fb and none
     else:
-        tm = guided("multi", dev, fb_signal=model.split("-")[1], lambda_=5.0, **kw)
+        tm = guided("multi", dev, delta_l_method=model.split("-", 1)[1], lambda_=5.0, **kw)
         Y, votes = [[1.0, 0.0, 0.0]], [-2.0, 2.0, 2.0]
     cfg = tm.config
     rng = np.random.default_rng(0)
@@ -200,7 +200,7 @@ def _assert_fb_lists(tm, buf, fb):
             assert np.array_equal(host(tm, cnt)[:n][order], want[listed])
 
 
-@pytest.mark.parametrize("model", ["discrete", "guided-delta_l"])
+@pytest.mark.parametrize("model", ["discrete", "guided-exact"])
 def test_update_touches_only_listed_clauses(device, model):
     """Every clause gets Type I-a, but only the listed ones may change.
 
@@ -209,7 +209,7 @@ def test_update_touches_only_listed_clauses(device, model):
     if model == "discrete":
         tm = discrete("binary", device, n_clauses=4)
     else:
-        tm = guided("binary", device, n_clauses=4, fb_signal=model.split("-")[1])
+        tm = guided("binary", device, n_clauses=4, delta_l_method=model.split("-", 1)[1])
     cfg = tm.config
     states = np.tile(ROW, (cfg._total_clauses, 1))
     all_t1a = np.full(dense_fb_shape(tm), FB_T1A)
