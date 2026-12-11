@@ -4,7 +4,7 @@ import cupy as cp
 import numpy as np
 
 from ..._core.backends.cuda import CUDADevice as CoreCUDADevice
-from ..config import FbSignal, TMConfig
+from ..config import TMConfig
 from .buffers import GuidedFitBuffers
 
 
@@ -30,57 +30,35 @@ class CUDADevice(CoreCUDADevice[GuidedFitBuffers, TMConfig]):
         self.cu.votes_activation(1, (buf.votes, buf.y_hat))
         self.cu.loss_gradient(1, (buf.y_hat, buf.Y[e], buf.grad, buf.loss))
 
-        if cfg._fb_signal == FbSignal.GRAD:
-            self.cu.decide_feedback_grad(
-                cfg._total_clauses,
-                (
-                    buf.rng_keys,
-                    np.int32(e),
-                    buf.grad,
-                    self.clause_weights,
-                    self.packed_clauses.clause_len,
-                    buf.clause_output,
-                    buf.clause_drop_mask,
-                    np.float32(buf.lambda_),
-                    buf.t1b_n,
-                    buf.t1b_cid,
-                    buf.t1b_cnt,
-                    buf.t1a_t2_n,
-                    buf.t1a_t2_cid,
-                    buf.t1a_cnt,
-                    buf.t2_cnt,
-                ),
-            )
-        else:
-            self.cu.compute_votes_neg_ck(
-                cfg._total_clauses * cfg.n_classes,
-                (buf.votes, self.clause_weights, buf.clause_output, buf.votes_neg_ck),
-            )
-            self.cu.votes_activation_batch(
-                cfg._total_clauses,
-                (buf.votes_neg_ck, np.int32(cfg._total_clauses), buf.y_hat_neg_ck),
-            )
-            self.cu.compute_loss_neg_ck(cfg._total_clauses, (buf.y_hat_neg_ck, buf.Y[e], buf.loss_neg_ck))
-            self.cu.decide_feedback_delta_l(
-                cfg._total_clauses,
-                (
-                    buf.rng_keys,
-                    np.int32(e),
-                    buf.loss,
-                    buf.loss_neg_ck,
-                    self.packed_clauses.clause_len,
-                    buf.clause_output,
-                    buf.clause_drop_mask,
-                    np.float32(buf.lambda_),
-                    buf.t1b_n,
-                    buf.t1b_cid,
-                    buf.t1b_cnt,
-                    buf.t1a_t2_n,
-                    buf.t1a_t2_cid,
-                    buf.t1a_cnt,
-                    buf.t2_cnt,
-                ),
-            )
+        self.cu.compute_votes_neg_ck(
+            cfg._total_clauses * cfg.n_classes,
+            (buf.votes, self.clause_weights, buf.clause_output, buf.votes_neg_ck),
+        )
+        self.cu.votes_activation_batch(
+            cfg._total_clauses,
+            (buf.votes_neg_ck, np.int32(cfg._total_clauses), buf.y_hat_neg_ck),
+        )
+        self.cu.compute_loss_neg_ck(cfg._total_clauses, (buf.y_hat_neg_ck, buf.Y[e], buf.loss_neg_ck))
+        self.cu.decide_feedback_delta_l(
+            cfg._total_clauses,
+            (
+                buf.rng_keys,
+                np.int32(e),
+                buf.loss,
+                buf.loss_neg_ck,
+                self.packed_clauses.clause_len,
+                buf.clause_output,
+                buf.clause_drop_mask,
+                np.float32(buf.lambda_),
+                buf.t1b_n,
+                buf.t1b_cid,
+                buf.t1b_cnt,
+                buf.t1a_t2_n,
+                buf.t1a_t2_cid,
+                buf.t1a_cnt,
+                buf.t2_cnt,
+            ),
+        )
 
     def _fit_update_weights(self) -> None:
         buf = self.buf

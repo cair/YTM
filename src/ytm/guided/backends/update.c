@@ -10,7 +10,6 @@
 #define FB_T1B 2
 #define FB_T2 3
 
-#define FB_SIGNAL_GRAD 0
 #define FB_SIGNAL_DELTA_L 1
 #define FB_SIGNAL FB_SIGNAL_DELTA_L
 
@@ -53,51 +52,6 @@ void compute_loss_neg_ck(const float* restrict y_hat_neg_ck, const float* restri
         float loss = 0.0f;
         compute_loss(y, &y_hat_neg_ck[clause_id * (ull)CLASSES], NULL, &loss);
         loss_neg_ck[clause_id] = loss;
-    }
-}
-
-void decide_feedback_grad(const ull* restrict rng_keys, const int e, const float* restrict grad, const float* restrict clause_weights,
-                          const NLITS_T* restrict clause_len, const int8_t* restrict clause_output,
-                          const int8_t* restrict clause_drop_mask, const float lambda_,
-                          uint* restrict t1b_n, uint* restrict t1b_cid,
-                          NCLASSES_T* restrict t1b_cnt, uint* restrict t1a_t2_n, uint* restrict t1a_t2_cid,
-                          NCLASSES_T* restrict t1a_cnt, NCLASSES_T* restrict t2_cnt) {
-    const ull seed = rng_keys[e];
-#pragma omp parallel for schedule(static) num_threads(ytm_n_threads)
-    for (ull clause = 0; clause < (ull)TOTAL_CLAUSES; clause++) {
-        int ck = clause_output[clause];
-        bool has_space = (clause_len[clause] < (NLITS_T)MAX_INCLUDED_LITERALS);
-        bool dropped = (clause_drop_mask[clause] == 1);
-        NCLASSES_T n1a = 0, n1b = 0, n2 = 0;
-
-        ull rng_k = rng_hash(seed, clause, 0xFEEDFACEULL);
-        uint rng_counter = 0;
-
-        ull class_id;
-        LOOP_CLASS_ID(class_id, clause) {
-            uint8_t fb = FB_NONE;
-
-            if (!dropped) {
-                float w = clause_weights[weight_offset(class_id, clause)];
-                float g = grad[class_id];
-
-                int polarity = (w >= 0) - (w < 0);
-                int sign_grad = (g >= 0) - (g < 0);
-                int dir = polarity * sign_grad;
-                float update_prob = 1.0f - expf(-lambda_ * fabsf(g));
-
-                if (bernoulli(rng_k, &rng_counter, update_prob)) {
-                    bool t1a = (ck == 1 && dir > 0 && has_space);
-                    bool t1b = ((ck == 0 && dir > 0) || (ck == 1 && dir > 0 && !has_space));
-                    bool t2 = (ck == 1 && dir < 0);
-                    fb = t1a ? FB_T1A : (t1b ? FB_T1B : (t2 ? FB_T2 : FB_NONE));
-                }
-            }
-            n1a += (fb == FB_T1A);
-            n1b += (fb == FB_T1B);
-            n2 += (fb == FB_T2);
-        }
-        append_fb_lists(clause, n1a, n1b, n2, t1b_n, t1b_cid, t1b_cnt, t1a_t2_n, t1a_t2_cid, t1a_cnt, t2_cnt);
     }
 }
 

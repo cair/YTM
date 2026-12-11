@@ -53,17 +53,21 @@ def test_invalid_s_or_n_clauses_raises(kw):
 
 
 @pytest.mark.parametrize("lr", [0.0, 1e-30, 1e30])
-@pytest.mark.parametrize("fb_signal", ["grad", "delta_l"])
-def test_extreme_guided_learning_rate_keeps_weights_finite_and_clipped(device, lr, fb_signal):
+def test_extreme_guided_learning_rate_keeps_weights_finite_and_clipped(device, lr):
     """lr=1e30 pushes `w + lr*grad` far past max_weight; it must clip, not overflow to inf/NaN."""
     # max_weight=10 (default 2^30 is unreachable in two 30-sample epochs) so that lr=1e30 must saturate at the bound.
-    tm = guided("multi", device, n_classes=2, lr=lr, fb_signal=fb_signal, n_states=NS, max_weight=10.0)
+    tm = guided("multi", device, n_classes=2, lr=lr, n_states=NS, max_weight=10.0)
     X, Y = _xy()
     tm.fit(X, Y)
     tm.fit(X, Y)
     _assert_sane(tm)
     if lr == 1e30:
         assert np.abs(host(tm, tm.dev.clause_weights)).max() == tm.config.max_weight
+
+
+def test_fb_signal_grad_rejected():
+    with pytest.raises(AssertionError, match="fb_signal must be one of"):
+        guided("multi", fb_signal="grad")
 
 
 @pytest.mark.parametrize("make", [discrete, guided], ids=["discrete", "guided"])

@@ -26,12 +26,8 @@ CONFIGS = {
         backend="discrete", kw=dict(n_clauses=3, s=3.0, dim=[10, 10, 1], n_classes=2, patch_dim=[8, 8], stride=[5, 5])
     ),
     "guided_delta_l": dict(backend="guided", kw=dict(n_clauses=6, s=3.0, dim=[4, 1, 1], n_classes=3, fb_signal="delta_l")),
-    "guided_grad_uncoalesced": dict(
-        backend="guided", kw=dict(n_clauses=4, s=3.0, dim=[4, 1, 1], n_classes=2, fb_signal="grad", coalesced=False)
-    ),
-    "guided_conv_therm": dict(
-        backend="guided", kw=dict(n_clauses=4, s=3.0, dim=[1, 6, 1], n_classes=2, patch_dim=[1, 3], feat_maxs=3, fb_signal="grad")
-    ),
+    "guided_uncoalesced": dict(backend="guided", kw=dict(n_clauses=4, s=3.0, dim=[4, 1, 1], n_classes=2, coalesced=False)),
+    "guided_conv_therm": dict(backend="guided", kw=dict(n_clauses=4, s=3.0, dim=[1, 6, 1], n_classes=2, patch_dim=[1, 3], feat_maxs=3)),
     "discrete_one_class": dict(backend="discrete", kind="binary", kw=dict(n_clauses=4, s=3.0, dim=[4, 1, 1])),
     "discrete_one_clause": dict(backend="discrete", kw=dict(n_clauses=1, s=3.0, dim=[2, 1, 1], n_classes=2)),
 }

@@ -5,7 +5,7 @@ import numpy as np
 
 from ..._core.backends.cpu import CPUDevice as CoreCPUDevice
 from ..._core.backends.cpu import float_p
-from ..config import FbSignal, TMConfig
+from ..config import TMConfig
 from .buffers import GuidedFitBuffers
 
 
@@ -32,45 +32,26 @@ class CPUDevice(CoreCPUDevice[GuidedFitBuffers, TMConfig]):
         self.lib.votes_activation(buf.p_votes, buf.p_y_hat)
         self.lib.loss_gradient(buf.p_y_hat, p_Y_e, buf.p_grad, buf.p_loss)
 
-        if cfg._fb_signal == FbSignal.GRAD:
-            self.lib.decide_feedback_grad(
-                buf.p_rng_keys,
-                c_int(e),
-                buf.p_grad,
-                self.p_clause_weights,
-                self.packed_clauses.p_clause_len,
-                buf.p_clause_output,
-                buf.p_clause_drop_mask,
-                c_float(buf.lambda_),
-                buf.p_t1b_n,
-                buf.p_t1b_cid,
-                buf.p_t1b_cnt,
-                buf.p_t1a_t2_n,
-                buf.p_t1a_t2_cid,
-                buf.p_t1a_cnt,
-                buf.p_t2_cnt,
-            )
-        else:
-            self.lib.compute_votes_neg_ck(buf.p_votes, self.p_clause_weights, buf.p_clause_output, buf.p_votes_neg_ck)
-            self.lib.votes_activation_batch(buf.p_votes_neg_ck, c_int(cfg._total_clauses), buf.p_y_hat_neg_ck)
-            self.lib.compute_loss_neg_ck(buf.p_y_hat_neg_ck, p_Y_e, buf.p_loss_neg_ck)
-            self.lib.decide_feedback_delta_l(
-                buf.p_rng_keys,
-                c_int(e),
-                buf.p_loss,
-                buf.p_loss_neg_ck,
-                self.packed_clauses.p_clause_len,
-                buf.p_clause_output,
-                buf.p_clause_drop_mask,
-                c_float(buf.lambda_),
-                buf.p_t1b_n,
-                buf.p_t1b_cid,
-                buf.p_t1b_cnt,
-                buf.p_t1a_t2_n,
-                buf.p_t1a_t2_cid,
-                buf.p_t1a_cnt,
-                buf.p_t2_cnt,
-            )
+        self.lib.compute_votes_neg_ck(buf.p_votes, self.p_clause_weights, buf.p_clause_output, buf.p_votes_neg_ck)
+        self.lib.votes_activation_batch(buf.p_votes_neg_ck, c_int(cfg._total_clauses), buf.p_y_hat_neg_ck)
+        self.lib.compute_loss_neg_ck(buf.p_y_hat_neg_ck, p_Y_e, buf.p_loss_neg_ck)
+        self.lib.decide_feedback_delta_l(
+            buf.p_rng_keys,
+            c_int(e),
+            buf.p_loss,
+            buf.p_loss_neg_ck,
+            self.packed_clauses.p_clause_len,
+            buf.p_clause_output,
+            buf.p_clause_drop_mask,
+            c_float(buf.lambda_),
+            buf.p_t1b_n,
+            buf.p_t1b_cid,
+            buf.p_t1b_cnt,
+            buf.p_t1a_t2_n,
+            buf.p_t1a_t2_cid,
+            buf.p_t1a_cnt,
+            buf.p_t2_cnt,
+        )
 
     def _fit_update_weights(self) -> None:
         buf = self.buf

@@ -38,7 +38,7 @@ def test_discrete_positive_only_weights_clip_at_one(device):
 
 
 def _guided_update(device, weights, output, grad, **kw):
-    tm = guided("multi", device, n_classes=2, lr=0.5, fb_signal="grad", **kw)
+    tm = guided("multi", device, n_classes=2, lr=0.5, **kw)
     set_weights(tm, weights)
     buf = make_buffers(tm, [[0, 0, 0, 0]], [[1.0, 0.0]])
     fill(tm, buf.clause_output, output)

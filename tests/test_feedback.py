@@ -136,7 +136,7 @@ def test_dropped_clauses_get_no_feedback(device):
 
 @pytest.mark.parametrize("coalesced", [True, False], ids=["coalesced", "per-class"])
 @pytest.mark.parametrize("threads", [1, 4])
-@pytest.mark.parametrize("model", ["discrete", "guided-grad", "guided-delta_l"])
+@pytest.mark.parametrize("model", ["discrete", "guided-delta_l"])
 def test_decide_lists_each_clause_with_feedback_once(device, model, coalesced, threads):
     """The T1b list and the T1a/T2 list hold each clause with feedback once, any order, with its counts over classes.
 
@@ -200,7 +200,7 @@ def _assert_fb_lists(tm, buf, fb):
             assert np.array_equal(host(tm, cnt)[:n][order], want[listed])
 
 
-@pytest.mark.parametrize("model", ["discrete", "guided-grad", "guided-delta_l"])
+@pytest.mark.parametrize("model", ["discrete", "guided-delta_l"])
 def test_update_touches_only_listed_clauses(device, model):
     """Every clause gets Type I-a, but only the listed ones may change.
 

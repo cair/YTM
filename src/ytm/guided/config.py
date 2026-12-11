@@ -8,7 +8,6 @@ from .backends.act_loss import ActLoss, SoftmaxCE
 
 
 class FbSignal(IntEnum):
-    GRAD = 0
     DELTA_L = 1
 
 
@@ -31,7 +30,8 @@ class TMConfig(BaseTMConfig):
     """Learning rate of the clause weights: ``w += lr * grad``. ``fit`` can override it per call."""
 
     lambda_: float = 1.0
-    """Feedback rate. A clause gets feedback with probability ``1 - exp(-lambda_ * |grad|)``.
+    """Feedback rate. A clause gets feedback with probability ``1 - exp(-lambda_ * |delta_L|)``, ``delta_L`` the
+    change in loss when the clause output flips.
     ``fit`` can override it per call."""
 
     weight_init: Literal["random"] | float | str = "random"
@@ -46,11 +46,10 @@ class TMConfig(BaseTMConfig):
     """Output activation and loss. Its activation must be ``"softmax"``, ``"sigmoid"`` or
     ``"identity"``. Default ``SoftmaxCE()``."""
 
-    fb_signal: Literal["delta_l", "grad"] = "delta_l"
+    fb_signal: Literal["delta_l"] = "delta_l"
     """Signal that decides clause feedback.
 
     - ``"delta_l"``: change in loss when the clause output flips.
-    - ``"grad"``: gradient of the loss for the clause's class, signed by the clause polarity.
     """
 
     def _derive_vars(self):
@@ -99,4 +98,4 @@ class T_Config(T_BaseTMConfig, T_DeviceConfig, total=False):
     lambda_: float
     weight_init: Literal["random"] | float | str
     act_loss: ActLoss
-    fb_signal: Literal["delta_l", "grad"]
+    fb_signal: Literal["delta_l"]
