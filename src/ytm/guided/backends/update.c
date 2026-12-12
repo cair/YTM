@@ -14,11 +14,12 @@
 #define DELTA_L_METHOD_FIRST_ORDER 1
 #define DELTA_L_METHOD DELTA_L_METHOD_EXACT
 
-INLINE_FN void compute_loss(const float* restrict y, const float* restrict y_hat, float* restrict sums,
+INLINE_FN void compute_act(const float* restrict votes, float* restrict y_hat) {}
+INLINE_FN void compute_loss(const float* restrict y, const float* restrict y_hat, float* restrict loss_sums, float* restrict loss_sums_per_class,
                             float* restrict grad, float* restrict loss) {}
 INLINE_FN float clause_delta_l(ull clause, int ck, const float* restrict votes, const float* restrict ys,
-                               const float* restrict y_hats, const float* restrict sums, float loss,
-                               const float* restrict clause_weights) { return 0.0f; }
+                               const float* restrict y_hats, const float* restrict loss_sums, const float* restrict loss_sums_per_class,
+                               float loss, const float* restrict clause_weights) { return 0.0f; }
 #endif
 
 void votes_activation_batch(const float* restrict votes, int n_samples, float* restrict y_hat) {
@@ -27,14 +28,15 @@ void votes_activation_batch(const float* restrict votes, int n_samples, float* r
         compute_act(&votes[(ull)e * CLASSES], &y_hat[(ull)e * CLASSES]);
 }
 
-void act_loss_grad(const float* restrict votes, const float* restrict y, float* restrict y_hat, float* restrict sums,
-                   float* restrict grad, float* restrict loss) {
+void act_loss_grad(const float* restrict votes, const float* restrict y, float* restrict y_hat, float* restrict loss_sums,
+                   float* restrict loss_sums_per_class, float* restrict grad, float* restrict loss) {
     compute_act(votes, y_hat);
-    compute_loss(y, y_hat, sums, grad, loss);
+    compute_loss(y, y_hat, loss_sums, loss_sums_per_class, grad, loss);
 }
 
 void compute_delta_l(const float* restrict votes, const float* restrict y, const float* restrict y_hat,
-                     const float* restrict sums, const float* restrict loss, const float* restrict grad,
+                     const float* restrict loss_sums, const float* restrict loss_sums_per_class, const float* restrict loss,
+                     const float* restrict grad,
                      const float* restrict clause_weights, const int8_t* restrict clause_output, float* restrict delta_l) {
 #pragma omp parallel for schedule(static) num_threads(ytm_n_threads)
     for (ull clause = 0; clause < (ull)TOTAL_CLAUSES; clause++) {
@@ -45,7 +47,7 @@ void compute_delta_l(const float* restrict votes, const float* restrict y, const
         LOOP_CLASS_ID(class_id, clause) { s += grad[class_id] * clause_weights[weight_offset(class_id, clause)]; }
         delta_l[clause] = (ck ? s : -s) / NORM;
 #else
-        delta_l[clause] = clause_delta_l(clause, ck, votes, y, y_hat, sums, *loss, clause_weights);
+        delta_l[clause] = clause_delta_l(clause, ck, votes, y, y_hat, loss_sums, loss_sums_per_class, *loss, clause_weights);
 #endif
     }
 }

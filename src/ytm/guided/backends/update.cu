@@ -15,44 +15,52 @@
 #define DELTA_L_METHOD_FIRST_ORDER 1
 #define DELTA_L_METHOD DELTA_L_METHOD_EXACT
 
-INLINE_FN void compute_loss(const float* RESTRICT y, const float* RESTRICT y_hat, float* RESTRICT sums,
+INLINE_FN void compute_act(const float* RESTRICT votes, float* RESTRICT y_hat) {}
+INLINE_FN void compute_loss(const float* RESTRICT y, const float* RESTRICT y_hat, float* RESTRICT loss_sums, float* RESTRICT loss_sums_per_class,
                             float* RESTRICT grad, float* RESTRICT loss) {}
 INLINE_FN float clause_delta_l(ull clause, int ck, const float* RESTRICT votes, const float* RESTRICT ys,
-                               const float* RESTRICT y_hats, const float* RESTRICT sums, float loss,
-                               const float* RESTRICT clause_weights) { return 0.0f; }
+                               const float* RESTRICT y_hats, const float* RESTRICT loss_sums, const float* RESTRICT loss_sums_per_class,
+                               float loss, const float* RESTRICT clause_weights) { return 0.0f; }
 #endif
 
-// compute_act and compute_loss fold over CLASSES sequentially, so one thread owns a whole sample.
+// compute_act, compute_loss and clause_delta_l share the classes among the lanes of a warp: one warp per sample or clause.
 extern "C" __global__ void votes_activation_batch(const float* __restrict__ votes, int n_samples,
                                                   float* __restrict__ y_hat) {
-    GRID_STRIDE_LOOP(e, n_samples)
-        compute_act(&votes[(ull)e * CLASSES], &y_hat[(ull)e * CLASSES]);
+    GRID_STRIDE_LOOP(t, (ull)n_samples * LANE_COUNT) {
+        ull e = t / LANE_COUNT;
+        compute_act(&votes[e * CLASSES], &y_hat[e * CLASSES]);
+    }
 }
 
 extern "C" __global__ void act_loss_grad(const float* __restrict__ votes, const float* __restrict__ y,
-                                         float* __restrict__ y_hat, float* __restrict__ sums,
-                                         float* __restrict__ grad, float* __restrict__ loss) {
-    if (threadIdx.x == 0 && blockIdx.x == 0) {
+                                         float* __restrict__ y_hat, float* __restrict__ loss_sums,
+                                         float* __restrict__ loss_sums_per_class, float* __restrict__ grad,
+                                         float* __restrict__ loss) {
+    if (threadIdx.x < LANE_COUNT && blockIdx.x == 0) {
         compute_act(votes, y_hat);
-        compute_loss(y, y_hat, sums, grad, loss);
+        compute_loss(y, y_hat, loss_sums, loss_sums_per_class, grad, loss);
     }
 }
 
 extern "C" __global__ void compute_delta_l(const float* __restrict__ votes, const float* __restrict__ y,
-                                           const float* __restrict__ y_hat, const float* __restrict__ sums,
-                                           const float* __restrict__ loss, const float* __restrict__ grad,
-                                           const float* __restrict__ clause_weights,
+                                           const float* __restrict__ y_hat, const float* __restrict__ loss_sums,
+                                           const float* __restrict__ loss_sums_per_class, const float* __restrict__ loss,
+                                           const float* __restrict__ grad, const float* __restrict__ clause_weights,
                                            const int8_t* __restrict__ clause_output, float* __restrict__ delta_l) {
-    GRID_STRIDE_LOOP(clause, (ull)TOTAL_CLAUSES) {
+    GRID_STRIDE_LOOP(t, (ull)TOTAL_CLAUSES * LANE_COUNT) {
+        ull clause = t / LANE_COUNT;
         int ck = clause_output[clause];
 #if DELTA_L_METHOD == DELTA_L_METHOD_FIRST_ORDER
         float s = 0.0f;
         ull class_id;
-        LOOP_CLASS_ID(class_id, clause) { s += grad[class_id] * clause_weights[weight_offset(class_id, clause)]; }
-        delta_l[clause] = (ck ? s : -s) / NORM;
+        LANE_CLASS_LOOP(class_id, clause) { s += grad[class_id] * clause_weights[weight_offset(class_id, clause)]; }
+        s = lane_sum(s);
+        float dl = (ck ? s : -s) / NORM;
 #else
-        delta_l[clause] = clause_delta_l(clause, ck, votes, y, y_hat, sums, *loss, clause_weights);
+        float dl = clause_delta_l(clause, ck, votes, y, y_hat, loss_sums, loss_sums_per_class, *loss, clause_weights);
 #endif
+        if (lane_id() == 0)
+            delta_l[clause] = dl;
     }
 }
 

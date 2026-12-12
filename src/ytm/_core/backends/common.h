@@ -64,6 +64,16 @@
 #define LOOP_CLASS_ID(class_id, clause) for (class_id = 0; class_id < CLASSES; ++class_id)
 #endif
 
+#define LANE_LOOP(c) for (int c = lane_id(); c < CLASSES; c += LANE_COUNT)
+
+#if COALESCED == 0
+#define LANE_CLASS_LOOP(class_id, clause)                                                                              \
+    for (class_id = (ull)clause / CLAUSES_PER_CLASS + lane_id(); class_id == (ull)clause / CLAUSES_PER_CLASS;           \
+         class_id += LANE_COUNT)
+#else
+#define LANE_CLASS_LOOP(class_id, clause) for (class_id = lane_id(); class_id < (ull)CLASSES; class_id += LANE_COUNT)
+#endif
+
 INLINE_FN float clip(float val, float lo, float hi) { return (val < lo) ? lo : ((val > hi) ? hi : val); }
 
 INLINE_FN ull weight_offset(ull class_id, ull global_clause_id) {

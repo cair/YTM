@@ -76,6 +76,7 @@ class ActLoss:
 
         For each output, ``z = votes / NORM`` and ``y_hat = activation_expr``. When ``normalized`` is True, ``z_max``
         (largest ``z`` of the sample) is computed first, and each output is then divided by the sum over all outputs.
+        On CUDA the lanes of a warp share the classes of one sample (``LANE_LOOP``, ``lane_max``, ``lane_sum``).
 
         Returns
         -------
@@ -87,26 +88,28 @@ class ActLoss:
         if self.normalized:
             body = rf"""
     float z_max = -INFINITY;
-    for (int c = 0; c < CLASSES; c++) {{
+    LANE_LOOP(c) {{
         float z = votes[c] / NORM;
         if (z > z_max)
             z_max = z;
     }}
+    z_max = lane_max(z_max);
 
     float total = 0.0f;
-    for (int c = 0; c < CLASSES; c++) {{
+    LANE_LOOP(c) {{
         float z = votes[c] / NORM;
         float e = ({expr});
         y_hat[c] = e;
         total += e;
     }}
+    total = lane_sum(total);
 
-    for (int c = 0; c < CLASSES; c++)
+    LANE_LOOP(c)
         y_hat[c] /= total;
 """
         else:
             body = rf"""
-    for (int c = 0; c < CLASSES; c++) {{
+    LANE_LOOP(c) {{
         float z = votes[c] / NORM;
         y_hat[c] = ({expr});
     }}
@@ -124,14 +127,17 @@ INLINE_FN void compute_act(const float* RESTRICT votes, float* RESTRICT y_hat) {
         Generates, in order:
 
         - ``preamble``.
-        - ``loss_term_<name>(c, y, y_hat)`` for each sum of ``loss_sum_c``: one class's term.
+        - ``loss_sum_c_<name>(c, y, y_hat)`` for each key of ``loss_sum_c``: its expression for one class.
         - ``loss_from_sums(<sum names>)``: ``loss_expr`` as a function of the sums.
-        - ``compute_loss(ys, y_hats, sums, grad, loss)``: accumulates the sums over the classes, then writes them to
-          ``sums``, ``loss_expr`` to ``loss`` and, per class, ``loss_grad_wrt_z`` to ``grad``. Any of the three
-          pointers can be NULL, then that output is skipped.
+        - ``compute_loss(ys, y_hats, loss_sums, loss_sums_per_class, grad, loss)``: evaluates ``loss_sum_c`` for
+          every class and sums over the classes. Writes the per-class values to ``loss_sums_per_class``
+          (``loss_sums_per_class[k * CLASSES + c]`` for the ``k``-th key), their sums to ``loss_sums``, the loss to
+          ``loss`` and, per class, ``loss_grad_wrt_z`` to ``grad``. Any of the four pointers can be NULL, then that
+          output is skipped. In numpy terms, ``loss_sums = loss_sums_per_class.sum(axis=1)`` and
+          ``loss = loss_expr(*loss_sums)``.
 
-        ``ys``, ``y_hats``, ``sums``, ``grad``, ``loss``, ``loss_from_sums`` and ``loss_term_<name>`` are reserved
-        names.
+        ``ys``, ``y_hats``, ``loss_sums``, ``loss_sums_per_class``, ``grad``, ``loss``, ``loss_from_sums``,
+        ``loss_sum_c_<name>`` and ``<name>_c`` are reserved names.
 
         Returns
         -------
@@ -140,41 +146,52 @@ INLINE_FN void compute_act(const float* RESTRICT votes, float* RESTRICT y_hat) {
         """
         names = list(self.loss_sum_c)
 
-        terms = "\n".join(
-            rf"INLINE_FN float loss_term_{name}(int c, float y, float y_hat) {{ return ({expr}); }}"
+        sum_c_functions = "\n".join(
+            rf"INLINE_FN float loss_sum_c_{name}(int c, float y, float y_hat) {{ return ({expr}); }}"
             for name, expr in self.loss_sum_c.items()
         )
         params = ", ".join(f"float {name}" for name in names)
 
         sum_inits = "\n".join(rf"    float {name} = 0.0f;" for name in names)
-        sum_updates = "\n".join(rf"        {name} += loss_term_{name}(c, y, y_hat);" for name in names)
-        sum_writes = "\n".join(rf"        sums[{k}] = {name};" for k, name in enumerate(names))
+        sum_updates = "\n".join(
+            rf"""        float {name}_c = loss_sum_c_{name}(c, y, y_hat);
+        {name} += {name}_c;
+        if (loss_sums_per_class)
+            loss_sums_per_class[{k} * CLASSES + c] = {name}_c;"""
+            for k, name in enumerate(names)
+        )
+        sum_reduces = "\n".join(rf"    {name} = lane_sum({name});" for name in names)
+        sum_writes = "\n".join(rf"        loss_sums[{k}] = {name};" for k, name in enumerate(names))
 
         return rf"""
 {self.preamble}
 
-{terms}
+{sum_c_functions}
 
 INLINE_FN float loss_from_sums({params}) {{ return ({self.loss_expr}); }}
 
-INLINE_FN void compute_loss(const float* RESTRICT ys, const float* RESTRICT y_hats, float* RESTRICT sums, float* RESTRICT grad, float* RESTRICT loss) {{
+INLINE_FN void compute_loss(const float* RESTRICT ys, const float* RESTRICT y_hats, float* RESTRICT loss_sums,
+                            float* RESTRICT loss_sums_per_class,
+                            float* RESTRICT grad, float* RESTRICT loss) {{
 {sum_inits}
 
-    for (int c = 0; c < CLASSES; c++) {{
+    LANE_LOOP(c) {{
         float y = ys[c];
         float y_hat = y_hats[c];
 {sum_updates}
     }}
 
-    if (sums) {{
+{sum_reduces}
+
+    if (loss_sums && lane_id() == 0) {{
 {sum_writes}
     }}
 
-    if (loss)
+    if (loss && lane_id() == 0)
         *loss = loss_from_sums({", ".join(names)});
 
     if (grad) {{
-        for (int c = 0; c < CLASSES; c++) {{
+        LANE_LOOP(c) {{
             float y = ys[c];
             float y_hat = y_hats[c];
             grad[c] = ({self.loss_grad_wrt_z});
@@ -186,14 +203,17 @@ INLINE_FN void compute_loss(const float* RESTRICT ys, const float* RESTRICT y_ha
     def delta_l_src_generator(self) -> str:
         """Generate the C source of ``clause_delta_l``, the exact change in loss when one clause output flips.
 
-        ``clause_delta_l(clause, ck, votes, ys, y_hats, sums, loss, clause_weights)`` returns
-        ``loss - L(z')``, where ``z'`` are the normalized votes with the clause flipped. Only the sums change, so
-        ``L(z') = loss_from_sums(sums + ds)``, with ``ds`` the change of each class's terms:
+        ``clause_delta_l(clause, ck, votes, ys, y_hats, loss_sums, loss_sums_per_class, loss, clause_weights)``
+        returns ``loss - L(z')``, where ``z'`` are the normalized votes with the clause flipped. Only the sums of
+        ``loss_sum_c`` change, so ``L(z') = loss_from_sums(loss_sums + ds)``, with ``ds`` the change of the per-class
+        values. The values before the flip are read from ``loss_sums_per_class``, written once per sample by
+        ``compute_loss``, so they are not recomputed for every clause.
 
         - Not ``normalized``: only the classes the clause votes for change.
         - ``normalized``: every output changes, through the sum over all outputs.
 
-        Uses the functions of :meth:`loss_src_generator` and :meth:`act_src_generator`.
+        On CUDA the lanes of a warp share the classes of one clause. Uses the functions of
+        :meth:`loss_src_generator`.
 
         Returns
         -------
@@ -204,26 +224,30 @@ INLINE_FN void compute_loss(const float* RESTRICT ys, const float* RESTRICT y_ha
         expr = self.activation_expr
 
         ds_updates = "\n".join(
-            rf"        ds[{k}] += loss_term_{name}(c, y, y_hat_new) - loss_term_{name}(c, y, y_hats[c]);" for k, name in enumerate(names)
+            rf"        ds[{k}] += loss_sum_c_{name}(c, y, y_hat_new) - loss_sums_per_class[{k} * CLASSES + c];"
+            for k, name in enumerate(names)
         )
-        new_sums = ", ".join(f"sums[{k}] + ds[{k}]" for k in range(len(names)))
+        ds_reduces = "\n".join(rf"    ds[{k}] = lane_sum(ds[{k}]);" for k in range(len(names)))
+        new_sums = ", ".join(f"loss_sums[{k}] + ds[{k}]" for k in range(len(names)))
 
         if self.normalized:
             body = rf"""
     float z_max = -INFINITY;
-    for (int c = 0; c < CLASSES; c++) {{
+    LANE_LOOP(c) {{
         float z = flipped_z(c, clause, ck, votes, clause_weights);
         if (z > z_max)
             z_max = z;
     }}
+    z_max = lane_max(z_max);
 
     float total = 0.0f;
-    for (int c = 0; c < CLASSES; c++) {{
+    LANE_LOOP(c) {{
         float z = flipped_z(c, clause, ck, votes, clause_weights);
         total += ({expr});
     }}
+    total = lane_sum(total);
 
-    for (int c = 0; c < CLASSES; c++) {{
+    LANE_LOOP(c) {{
         float z = flipped_z(c, clause, ck, votes, clause_weights);
         float y = ys[c];
         float y_hat_new = ({expr}) / total;
@@ -233,7 +257,7 @@ INLINE_FN void compute_loss(const float* RESTRICT ys, const float* RESTRICT y_ha
         else:
             body = rf"""
     ull class_id;
-    LOOP_CLASS_ID(class_id, clause) {{
+    LANE_CLASS_LOOP(class_id, clause) {{
         int c = (int)class_id;
         float z = flipped_z(c, clause, ck, votes, clause_weights);
         float y = ys[c];
@@ -244,9 +268,12 @@ INLINE_FN void compute_loss(const float* RESTRICT ys, const float* RESTRICT y_ha
 
         return rf"""
 INLINE_FN float clause_delta_l(ull clause, int ck, const float* RESTRICT votes, const float* RESTRICT ys, const float* RESTRICT y_hats,
-                               const float* RESTRICT sums, float loss, const float* RESTRICT clause_weights) {{
+                               const float* RESTRICT loss_sums, const float* RESTRICT loss_sums_per_class, float loss,
+                               const float* RESTRICT clause_weights) {{
     float ds[{len(names)}] = {{0.0f}};
 {body}
+{ds_reduces}
+
     return loss - loss_from_sums({new_sums});
 }}
 """

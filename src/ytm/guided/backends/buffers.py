@@ -26,8 +26,13 @@ class GuidedFitBuffers(FitBuffers):
         Learning rate and feedback strength for this epoch: the ``fit`` call's value, or the
         config's.
 
-    sums : array of shape (n_sums,)
-        The sums of ``act_loss.loss_sum_c`` for the current sample, in key order.
+    loss_sums_per_class : array of shape (n_sums, n_classes)
+        Value of each ``act_loss.loss_sum_c`` expression for each class of the current sample, in key order.
+        ``n_sums`` is the number of keys in ``act_loss.loss_sum_c``. Kept so that ``delta_l`` does not recompute the
+        values before the flip for every clause.
+
+    loss_sums : array of shape (n_sums,)
+        ``loss_sums_per_class.sum(axis=1)``: the sums the loss is computed from, ``loss = loss_expr(*loss_sums)``.
 
     delta_l : array of shape (total_clauses,)
         Change in loss if each clause's output were flipped, ``L(z) - L(z')`` (exact, or its first-order estimate).
@@ -38,7 +43,8 @@ class GuidedFitBuffers(FitBuffers):
     loss: Any = field(init=False)  # (1,) loss for the current sample
     lr: float = field(init=False, default=0.0)  # resolved once per epoch: the call's override, or config.lr
     lambda_: float = field(init=False, default=0.0)  # resolved once per epoch: the call's override, or config.lambda_
-    sums: Any = field(init=False)  # (n_sums,) loss sums for the current sample
+    loss_sums_per_class: Any = field(init=False)  # (n_sums, n_classes) value of each loss_sum_c expression per class
+    loss_sums: Any = field(init=False)  # (n_sums,) loss_sums_per_class summed over the classes
     delta_l: Any = field(init=False)  # (total_clauses,) change in loss per clause flip
 
     def __post_init__(self) -> None:
@@ -47,5 +53,7 @@ class GuidedFitBuffers(FitBuffers):
         self.grad = xp.empty(cfg.n_classes, dtype=np.float32)
         self.y_hat = xp.empty(cfg.n_classes, dtype=np.float32)
         self.loss = xp.empty(1, dtype=np.float32)
-        self.sums = xp.empty(len(cfg.act_loss.loss_sum_c), dtype=np.float32)
+        n_sums = len(cfg.act_loss.loss_sum_c)
+        self.loss_sums_per_class = xp.empty((n_sums, cfg.n_classes), dtype=np.float32)
+        self.loss_sums = xp.empty(n_sums, dtype=np.float32)
         self.delta_l = xp.empty(cfg._total_clauses, dtype=np.float32)

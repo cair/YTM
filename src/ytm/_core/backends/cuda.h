@@ -50,6 +50,18 @@ INLINE_FN float lane_last(float v) { return __shfl_sync(0xffffffffu, v, WARP_SIZ
 
 INLINE_FN int lane_id() { return (int)(threadIdx.x & (WARP_SIZE - 1)); }
 
+INLINE_FN float lane_sum(float v) {
+    for (int offset = WARP_SIZE / 2; offset > 0; offset >>= 1)
+        v += __shfl_xor_sync(0xffffffffu, v, offset);
+    return v;
+}
+
+INLINE_FN float lane_max(float v) {
+    for (int offset = WARP_SIZE / 2; offset > 0; offset >>= 1)
+        v = fmaxf(v, __shfl_xor_sync(0xffffffffu, v, offset));
+    return v;
+}
+
 INLINE_FN uint list_push(uint* RESTRICT n, uint* RESTRICT ids, ull id) {
     auto g = cg::coalesced_threads();
     uint base;

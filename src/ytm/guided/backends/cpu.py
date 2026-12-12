@@ -30,12 +30,13 @@ class CPUDevice(CoreCPUDevice[GuidedFitBuffers, TMConfig]):
         buf.t1a_t2_n[0] = 0
         p_Y_e = buf.Y[e].ctypes.data_as(float_p)
 
-        self.lib.act_loss_grad(buf.p_votes, p_Y_e, buf.p_y_hat, buf.p_sums, buf.p_grad, buf.p_loss)
+        self.lib.act_loss_grad(buf.p_votes, p_Y_e, buf.p_y_hat, buf.p_loss_sums, buf.p_loss_sums_per_class, buf.p_grad, buf.p_loss)
         self.lib.compute_delta_l(
             buf.p_votes,
             p_Y_e,
             buf.p_y_hat,
-            buf.p_sums,
+            buf.p_loss_sums,
+            buf.p_loss_sums_per_class,
             buf.p_loss,
             buf.p_grad,
             self.p_clause_weights,

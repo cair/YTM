@@ -198,18 +198,20 @@ def act_loss_grad(tm, votes, y) -> tuple[np.ndarray, float, np.ndarray]:
     votes = np.asarray(votes, dtype=np.float32, order="C")
     y = np.asarray(y, dtype=np.float32, order="C")
     y_hat, grad, loss = np.zeros_like(votes), np.zeros_like(votes), np.zeros(1, dtype=np.float32)
-    sums = np.zeros(len(tm.config.act_loss.loss_sum_c), dtype=np.float32)
+    loss_sums = np.zeros(len(tm.config.act_loss.loss_sum_c), dtype=np.float32)
+    loss_sums_per_class = np.zeros((len(loss_sums), len(votes)), dtype=np.float32)
     dev = tm.dev
+    arrays = (votes, y, y_hat, loss_sums, loss_sums_per_class, grad, loss)
     if not is_cuda(tm):
-        dev.lib.act_loss_grad(*(a.ctypes.data_as(_float_p) for a in (votes, y, y_hat, sums, grad, loss)))
+        dev.lib.act_loss_grad(*(a.ctypes.data_as(_float_p) for a in arrays))
         return y_hat, float(loss[0]), grad
 
     import cupy as cp
 
     with _ctx(tm):
-        arrays = [cp.asarray(a) for a in (votes, y, y_hat, sums, grad, loss)]
-        dev.cu.act_loss_grad(1, tuple(arrays))
-        return arrays[2].get(), float(arrays[5].get()[0]), arrays[4].get()
+        d = [cp.asarray(a) for a in arrays]
+        dev.cu.act_loss_grad(dev._warp_size, tuple(d))
+        return d[2].get(), float(d[6].get()[0]), d[5].get()
 
 
 def activation(tm, votes) -> np.ndarray:

@@ -29,10 +29,21 @@ class CUDADevice(CoreCUDADevice[GuidedFitBuffers, TMConfig]):
         buf.t1b_n.data.memset_async(0, buf.t1b_n.nbytes)
         buf.t1a_t2_n.data.memset_async(0, buf.t1a_t2_n.nbytes)
 
-        self.cu.act_loss_grad(1, (buf.votes, buf.Y[e], buf.y_hat, buf.sums, buf.grad, buf.loss))
+        self.cu.act_loss_grad(self._warp_size, (buf.votes, buf.Y[e], buf.y_hat, buf.loss_sums, buf.loss_sums_per_class, buf.grad, buf.loss))
         self.cu.compute_delta_l(
-            cfg._total_clauses,
-            (buf.votes, buf.Y[e], buf.y_hat, buf.sums, buf.loss, buf.grad, self.clause_weights, buf.clause_output, buf.delta_l),
+            cfg._total_clauses * self._warp_size,
+            (
+                buf.votes,
+                buf.Y[e],
+                buf.y_hat,
+                buf.loss_sums,
+                buf.loss_sums_per_class,
+                buf.loss,
+                buf.grad,
+                self.clause_weights,
+                buf.clause_output,
+                buf.delta_l,
+            ),
         )
 
         self.cu.decide_feedback_delta_l(
@@ -65,5 +76,5 @@ class CUDADevice(CoreCUDADevice[GuidedFitBuffers, TMConfig]):
     def _infer_batch(self, Xb: cp.ndarray, bs: int) -> cp.ndarray:
         votes = super()._infer_batch(Xb, bs)
         y_hat = cp.empty_like(votes)
-        self.cu.votes_activation_batch(bs, (votes, np.int32(bs), y_hat))
+        self.cu.votes_activation_batch(bs * self._warp_size, (votes, np.int32(bs), y_hat))
         return y_hat

@@ -12,6 +12,9 @@ typedef unsigned long long ull;
 #define RESTRICT restrict
 #define LANE_COUNT 1
 
+INLINE_FN float lane_sum(float v) { return v; }
+INLINE_FN float lane_max(float v) { return v; }
+
 typedef struct {
     float x, y;
 } float2;
