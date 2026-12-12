@@ -186,36 +186,32 @@ def update_weights(tm, buf, fb=None, ids=None) -> None:
         dev._fit_update_weights()
 
 
-def activation(tm, votes) -> np.ndarray:
-    """`votes -> y_hat` through the compiled activation, no clauses involved."""
+def norm(tm) -> float:
+    """NORM of the compiled code: clauses per class, halved with negative clauses. ``z = votes / NORM``."""
+    cfg = tm.config
+    per_class = cfg._total_clauses if cfg.coalesced else cfg._total_clauses // cfg.n_classes
+    return per_class / (2.0 if cfg.negative_clauses else 1.0)
+
+
+def act_loss_grad(tm, votes, y) -> tuple[np.ndarray, float, np.ndarray]:
+    """`votes -> (y_hat, loss, grad)` through the compiled activation and loss, no clauses involved. grad = dL/dz."""
     votes = np.asarray(votes, dtype=np.float32, order="C")
-    y_hat = np.zeros_like(votes)
-    dev = tm.dev
-    if not is_cuda(tm):
-        dev.lib.votes_activation(votes.ctypes.data_as(_float_p), y_hat.ctypes.data_as(_float_p))
-        return y_hat
-
-    import cupy as cp
-
-    with _ctx(tm):
-        v, y = cp.asarray(votes), cp.zeros_like(cp.asarray(votes))
-        dev.cu.votes_activation(1, (v, y))
-        return y.get()
-
-
-def loss_and_grad(tm, y_hat, y) -> tuple[float, np.ndarray]:
-    """`compute_loss` through the compiled kernel. Returns (loss, grad) with grad = dL/dz."""
-    y_hat = np.asarray(y_hat, dtype=np.float32, order="C")
     y = np.asarray(y, dtype=np.float32, order="C")
-    grad, loss = np.zeros_like(y_hat), np.zeros(1, dtype=np.float32)
+    y_hat, grad, loss = np.zeros_like(votes), np.zeros_like(votes), np.zeros(1, dtype=np.float32)
+    sums = np.zeros(len(tm.config.act_loss.loss_sum_c), dtype=np.float32)
     dev = tm.dev
     if not is_cuda(tm):
-        dev.lib.loss_gradient(*(a.ctypes.data_as(_float_p) for a in (y_hat, y, grad, loss)))
-        return float(loss[0]), grad
+        dev.lib.act_loss_grad(*(a.ctypes.data_as(_float_p) for a in (votes, y, y_hat, sums, grad, loss)))
+        return y_hat, float(loss[0]), grad
 
     import cupy as cp
 
     with _ctx(tm):
-        a, b, g, l = cp.asarray(y_hat), cp.asarray(y), cp.zeros_like(cp.asarray(y_hat)), cp.zeros(1, dtype=cp.float32)
-        dev.cu.loss_gradient(1, (a, b, g, l))
-        return float(l.get()[0]), g.get()
+        arrays = [cp.asarray(a) for a in (votes, y, y_hat, sums, grad, loss)]
+        dev.cu.act_loss_grad(1, tuple(arrays))
+        return arrays[2].get(), float(arrays[5].get()[0]), arrays[4].get()
+
+
+def activation(tm, votes) -> np.ndarray:
+    """`votes -> y_hat` through the compiled activation."""
+    return act_loss_grad(tm, votes, np.zeros(len(votes)))[0]

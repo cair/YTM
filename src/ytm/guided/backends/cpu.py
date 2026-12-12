@@ -5,7 +5,7 @@ import numpy as np
 
 from ..._core.backends.cpu import CPUDevice as CoreCPUDevice
 from ..._core.backends.cpu import float_p
-from ..config import DeltaLMethod, TMConfig
+from ..config import TMConfig
 from .buffers import GuidedFitBuffers
 
 
@@ -16,6 +16,7 @@ class CPUDevice(CoreCPUDevice[GuidedFitBuffers, TMConfig]):
         sections["act.h"] = (here / "act.h").read_text()
         sections["act"] = self.config.act_loss.act_src_generator()
         sections["loss"] = self.config.act_loss.loss_src_generator()
+        sections["delta_l"] = self.config.act_loss.delta_l_src_generator()
         sections["update.c"] = (here / "update.c").read_text()
         return sections
 
@@ -25,25 +26,27 @@ class CPUDevice(CoreCPUDevice[GuidedFitBuffers, TMConfig]):
 
     def _fit_decide_fb(self, e: int) -> None:
         buf = self.buf
-        cfg = self.config
         buf.t1b_n[0] = 0
         buf.t1a_t2_n[0] = 0
         p_Y_e = buf.Y[e].ctypes.data_as(float_p)
 
-        self.lib.votes_activation(buf.p_votes, buf.p_y_hat)
-        self.lib.loss_gradient(buf.p_y_hat, p_Y_e, buf.p_grad, buf.p_loss)
+        self.lib.act_loss_grad(buf.p_votes, p_Y_e, buf.p_y_hat, buf.p_sums, buf.p_grad, buf.p_loss)
+        self.lib.compute_delta_l(
+            buf.p_votes,
+            p_Y_e,
+            buf.p_y_hat,
+            buf.p_sums,
+            buf.p_loss,
+            buf.p_grad,
+            self.p_clause_weights,
+            buf.p_clause_output,
+            buf.p_delta_l,
+        )
 
-        if cfg._delta_l_method == DeltaLMethod.EXACT:
-            self.lib.compute_votes_neg_ck(buf.p_votes, self.p_clause_weights, buf.p_clause_output, buf.p_votes_neg_ck)
-            self.lib.votes_activation_batch(buf.p_votes_neg_ck, c_int(cfg._total_clauses), buf.p_y_hat_neg_ck)
-            self.lib.compute_loss_neg_ck(buf.p_y_hat_neg_ck, p_Y_e, buf.p_loss_neg_ck)
-        else:
-            self.lib.first_order_loss_neg_ck(buf.p_loss, buf.p_grad, self.p_clause_weights, buf.p_clause_output, buf.p_loss_neg_ck)
         self.lib.decide_feedback_delta_l(
             buf.p_rng_keys,
             c_int(e),
-            buf.p_loss,
-            buf.p_loss_neg_ck,
+            buf.p_delta_l,
             self.packed_clauses.p_clause_len,
             buf.p_clause_output,
             buf.p_clause_drop_mask,

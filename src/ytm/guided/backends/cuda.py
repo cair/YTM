@@ -4,7 +4,7 @@ import cupy as cp
 import numpy as np
 
 from ..._core.backends.cuda import CUDADevice as CoreCUDADevice
-from ..config import DeltaLMethod, TMConfig
+from ..config import TMConfig
 from .buffers import GuidedFitBuffers
 
 
@@ -15,6 +15,7 @@ class CUDADevice(CoreCUDADevice[GuidedFitBuffers, TMConfig]):
         sections["act.h"] = (here / "act.h").read_text()
         sections["act"] = self.config.act_loss.act_src_generator()
         sections["loss"] = self.config.act_loss.loss_src_generator()
+        sections["delta_l"] = self.config.act_loss.delta_l_src_generator()
         sections["update.cu"] = (here / "update.cu").read_text()
         return sections
 
@@ -28,30 +29,18 @@ class CUDADevice(CoreCUDADevice[GuidedFitBuffers, TMConfig]):
         buf.t1b_n.data.memset_async(0, buf.t1b_n.nbytes)
         buf.t1a_t2_n.data.memset_async(0, buf.t1a_t2_n.nbytes)
 
-        self.cu.votes_activation(1, (buf.votes, buf.y_hat))
-        self.cu.loss_gradient(1, (buf.y_hat, buf.Y[e], buf.grad, buf.loss))
+        self.cu.act_loss_grad(1, (buf.votes, buf.Y[e], buf.y_hat, buf.sums, buf.grad, buf.loss))
+        self.cu.compute_delta_l(
+            cfg._total_clauses,
+            (buf.votes, buf.Y[e], buf.y_hat, buf.sums, buf.loss, buf.grad, self.clause_weights, buf.clause_output, buf.delta_l),
+        )
 
-        if cfg._delta_l_method == DeltaLMethod.EXACT:
-            self.cu.compute_votes_neg_ck(
-                cfg._total_clauses * cfg.n_classes,
-                (buf.votes, self.clause_weights, buf.clause_output, buf.votes_neg_ck),
-            )
-            self.cu.votes_activation_batch(
-                cfg._total_clauses,
-                (buf.votes_neg_ck, np.int32(cfg._total_clauses), buf.y_hat_neg_ck),
-            )
-            self.cu.compute_loss_neg_ck(cfg._total_clauses, (buf.y_hat_neg_ck, buf.Y[e], buf.loss_neg_ck))
-        else:
-            self.cu.first_order_loss_neg_ck(
-                cfg._total_clauses, (buf.loss, buf.grad, self.clause_weights, buf.clause_output, buf.loss_neg_ck)
-            )
         self.cu.decide_feedback_delta_l(
             cfg._total_clauses,
             (
                 buf.rng_keys,
                 np.int32(e),
-                buf.loss,
-                buf.loss_neg_ck,
+                buf.delta_l,
                 self.packed_clauses.clause_len,
                 buf.clause_output,
                 buf.clause_drop_mask,

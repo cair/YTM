@@ -14,11 +14,12 @@
 #define DELTA_L_METHOD_FIRST_ORDER 1
 #define DELTA_L_METHOD DELTA_L_METHOD_EXACT
 
-INLINE_FN void compute_loss(const float* restrict y, const float* restrict y_hat, float* restrict grad,
-                            float* restrict loss) {}
+INLINE_FN void compute_loss(const float* restrict y, const float* restrict y_hat, float* restrict sums,
+                            float* restrict grad, float* restrict loss) {}
+INLINE_FN float clause_delta_l(ull clause, int ck, const float* restrict votes, const float* restrict ys,
+                               const float* restrict y_hats, const float* restrict sums, float loss,
+                               const float* restrict clause_weights) { return 0.0f; }
 #endif
-
-void votes_activation(const float* restrict votes, float* restrict y_hat) { compute_act(votes, y_hat); }
 
 void votes_activation_batch(const float* restrict votes, int n_samples, float* restrict y_hat) {
 #pragma omp parallel for schedule(static) num_threads(ytm_n_threads)
@@ -26,44 +27,26 @@ void votes_activation_batch(const float* restrict votes, int n_samples, float* r
         compute_act(&votes[(ull)e * CLASSES], &y_hat[(ull)e * CLASSES]);
 }
 
-void loss_gradient(const float* restrict y_hat, const float* restrict y, float* restrict grad, float* restrict loss) {
-    compute_loss(y, y_hat, grad, loss);
+void act_loss_grad(const float* restrict votes, const float* restrict y, float* restrict y_hat, float* restrict sums,
+                   float* restrict grad, float* restrict loss) {
+    compute_act(votes, y_hat);
+    compute_loss(y, y_hat, sums, grad, loss);
 }
 
-void compute_votes_neg_ck(const float* restrict votes, const float* restrict clause_weights,
-                          const int8_t* restrict clause_output, float* restrict votes_neg_ck) {
-#pragma omp parallel for schedule(static) num_threads(ytm_n_threads)
-    for (ull clause_class = 0; clause_class < (ull)TOTAL_CLAUSES * (ull)CLASSES; clause_class++) {
-        ull clause_id = clause_class / (ull)CLASSES;
-        ull class_id = clause_class % (ull)CLASSES;
-
-        if (!COALESCED && class_id != clause_id / (ull)CLAUSES_PER_CLASS) {
-            votes_neg_ck[clause_class] = votes[class_id];
-            continue;
-        }
-        int ck = clause_output[clause_id];
-        float w = clause_weights[weight_offset(class_id, clause_id)];
-        votes_neg_ck[clause_class] = votes[class_id] - (ck ? w : -w);
-    }
-}
-
-void compute_loss_neg_ck(const float* restrict y_hat_neg_ck, const float* restrict y, float* restrict loss_neg_ck) {
-#pragma omp parallel for schedule(static) num_threads(ytm_n_threads)
-    for (ull clause_id = 0; clause_id < (ull)TOTAL_CLAUSES; clause_id++) {
-        float loss = 0.0f;
-        compute_loss(y, &y_hat_neg_ck[clause_id * (ull)CLASSES], NULL, &loss);
-        loss_neg_ck[clause_id] = loss;
-    }
-}
-
-void first_order_loss_neg_ck(const float* restrict loss, const float* restrict grad, const float* restrict clause_weights,
-                             const int8_t* restrict clause_output, float* restrict loss_neg_ck) {
+void compute_delta_l(const float* restrict votes, const float* restrict y, const float* restrict y_hat,
+                     const float* restrict sums, const float* restrict loss, const float* restrict grad,
+                     const float* restrict clause_weights, const int8_t* restrict clause_output, float* restrict delta_l) {
 #pragma omp parallel for schedule(static) num_threads(ytm_n_threads)
     for (ull clause = 0; clause < (ull)TOTAL_CLAUSES; clause++) {
+        int ck = clause_output[clause];
+#if DELTA_L_METHOD == DELTA_L_METHOD_FIRST_ORDER
         float s = 0.0f;
         ull class_id;
         LOOP_CLASS_ID(class_id, clause) { s += grad[class_id] * clause_weights[weight_offset(class_id, clause)]; }
-        loss_neg_ck[clause] = *loss - (clause_output[clause] ? s : -s) / NORM;
+        delta_l[clause] = (ck ? s : -s) / NORM;
+#else
+        delta_l[clause] = clause_delta_l(clause, ck, votes, y, y_hat, sums, *loss, clause_weights);
+#endif
     }
 }
 
@@ -86,7 +69,7 @@ static inline uint8_t select_fb_delta_l(const ull seed, ull rng_id, float uprob,
     return fb;
 }
 
-void decide_feedback_delta_l(const ull* restrict rng_keys, const int e, const float* restrict loss, const float* restrict loss_neg_ck,
+void decide_feedback_delta_l(const ull* restrict rng_keys, const int e, const float* restrict delta_l,
                              const NLITS_T* restrict clause_len, const int8_t* restrict clause_output,
                              const int8_t* restrict clause_drop_mask, const float lambda_,
                              uint* restrict t1b_n, uint* restrict t1b_cid,
@@ -100,7 +83,7 @@ void decide_feedback_delta_l(const ull* restrict rng_keys, const int e, const fl
 
         int ck = clause_output[clause_id];
         bool has_space = (clause_len[clause_id] < (NLITS_T)MAX_INCLUDED_LITERALS);
-        float delta_L = *loss - loss_neg_ck[clause_id];
+        float delta_L = delta_l[clause_id];
         float update_prob = 1.0f - expf(-lambda_ * fabsf(delta_L));
         uint8_t fb = select_fb_delta_l(seed, clause_id, update_prob, delta_L, ck, has_space);
         append_fb_lists(clause_id, fb == FB_T1A, fb == FB_T1B, fb == FB_T2, t1b_n, t1b_cid, t1b_cnt, t1a_t2_n, t1a_t2_cid, t1a_cnt, t2_cnt);

@@ -4,7 +4,7 @@ from typing import Any, cast
 import numpy as np
 
 from ..._core.backends.buffers import FitBuffers
-from ..config import DeltaLMethod, TMConfig
+from ..config import TMConfig
 
 
 @dataclass(kw_only=True)
@@ -26,12 +26,11 @@ class GuidedFitBuffers(FitBuffers):
         Learning rate and feedback strength for this epoch: the ``fit`` call's value, or the
         config's.
 
-    votes_neg_ck, y_hat_neg_ck : array of shape (total_clauses, n_classes)
-        Votes and activations if each clause's output were flipped. ``delta_l_method="exact"`` only,
-        else None.
+    sums : array of shape (n_sums,)
+        The sums of ``act_loss.loss_sum_c`` for the current sample, in key order.
 
-    loss_neg_ck : array of shape (total_clauses,)
-        Loss if each clause's output were flipped (exact, or its first-order estimate).
+    delta_l : array of shape (total_clauses,)
+        Change in loss if each clause's output were flipped, ``L(z) - L(z')`` (exact, or its first-order estimate).
     """
 
     grad: Any = field(init=False)  # (n_classes,) dL/dz for the current sample
@@ -39,9 +38,8 @@ class GuidedFitBuffers(FitBuffers):
     loss: Any = field(init=False)  # (1,) loss for the current sample
     lr: float = field(init=False, default=0.0)  # resolved once per epoch: the call's override, or config.lr
     lambda_: float = field(init=False, default=0.0)  # resolved once per epoch: the call's override, or config.lambda_
-    votes_neg_ck: Any = field(init=False, default=None)  # (total_clauses, n_classes) counterfactual votes, exact only
-    y_hat_neg_ck: Any = field(init=False, default=None)  # (total_clauses, n_classes) counterfactual activations, exact only
-    loss_neg_ck: Any = field(init=False, default=None)  # (total_clauses,) counterfactual loss
+    sums: Any = field(init=False)  # (n_sums,) loss sums for the current sample
+    delta_l: Any = field(init=False)  # (total_clauses,) change in loss per clause flip
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -49,7 +47,5 @@ class GuidedFitBuffers(FitBuffers):
         self.grad = xp.empty(cfg.n_classes, dtype=np.float32)
         self.y_hat = xp.empty(cfg.n_classes, dtype=np.float32)
         self.loss = xp.empty(1, dtype=np.float32)
-        if cfg._delta_l_method == DeltaLMethod.EXACT:
-            self.votes_neg_ck = xp.empty((cfg._total_clauses, cfg.n_classes), dtype=np.float32)
-            self.y_hat_neg_ck = xp.empty((cfg._total_clauses, cfg.n_classes), dtype=np.float32)
-        self.loss_neg_ck = xp.empty(cfg._total_clauses, dtype=np.float32)
+        self.sums = xp.empty(len(cfg.act_loss.loss_sum_c), dtype=np.float32)
+        self.delta_l = xp.empty(cfg._total_clauses, dtype=np.float32)

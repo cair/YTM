@@ -44,16 +44,18 @@ class TMConfig(BaseTMConfig):
     """Output activation and loss. Default ``SoftmaxCE()``."""
 
     delta_l_method: Literal["exact", "first-order"] = "exact"
-    """How ``delta_L``, the change in loss when a clause output flips, is computed.
+    """Method for computing ``delta_L``, the change in loss when a clause output flips.
 
-    - ``"exact"``: the loss is recomputed with the clause's weights added to or removed from every class vote. Costs
-      ``total_clauses * n_classes`` work per sample.
-    - ``"first-order"``: first-order Taylor estimate of ``delta_L``,
+    - ``"exact"``: Exact calculation, by calculating votes when a clause output is flipped, followed by
+      activation and loss calculation and taking difference. For some of the implemented losses, this has a closed
+      form which is efficient. If not then, falls back to slower calculation which needs extra memory.
+
+    - ``"first-order"``: first-order Taylor approximation of ``delta_L``,
       ``delta_L_j ~ s_j * sum_c grad_c * w_cj / NORM``, with ``s_j = +1`` if clause ``j`` fires, else ``-1``,
-      ``grad = dL/dz`` and ``z = votes / NORM``. One product of the gradient and the weights per sample. Close to
-      exact while one clause changes ``votes / NORM`` by much less than 1. The Taylor remainder grows as a single
-      clause weight approaches ``NORM`` (``n_clauses / 2``, or ``n_clauses`` without negative clauses). Then use
-      ``"exact"``.
+      ``grad = dL/dz`` and ``z = votes / NORM``. This is efficient to implement and general for all loss functions.
+      But it is a approximation, which is only close to exact while one clause changes ``votes / NORM <<< 1``.
+      The Taylor remainder grows as a single clause weight approaches ``NORM`` (``n_clauses / 2``, or ``n_clauses``
+      without negative clauses). Depending on the model params, if this is the case, then use ``exact``.
     """
 
     fb_signal: str | None = None

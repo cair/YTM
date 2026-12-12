@@ -15,64 +15,44 @@
 #define DELTA_L_METHOD_FIRST_ORDER 1
 #define DELTA_L_METHOD DELTA_L_METHOD_EXACT
 
-INLINE_FN void compute_loss(const float* RESTRICT y, const float* RESTRICT y_hat, float* RESTRICT grad,
-                            float* RESTRICT loss) {}
+INLINE_FN void compute_loss(const float* RESTRICT y, const float* RESTRICT y_hat, float* RESTRICT sums,
+                            float* RESTRICT grad, float* RESTRICT loss) {}
+INLINE_FN float clause_delta_l(ull clause, int ck, const float* RESTRICT votes, const float* RESTRICT ys,
+                               const float* RESTRICT y_hats, const float* RESTRICT sums, float loss,
+                               const float* RESTRICT clause_weights) { return 0.0f; }
 #endif
 
 // compute_act and compute_loss fold over CLASSES sequentially, so one thread owns a whole sample.
-extern "C" __global__ void votes_activation(const float* __restrict__ votes, float* __restrict__ y_hat) {
-    if (threadIdx.x == 0 && blockIdx.x == 0)
-        compute_act(votes, y_hat);
-}
-
 extern "C" __global__ void votes_activation_batch(const float* __restrict__ votes, int n_samples,
                                                   float* __restrict__ y_hat) {
     GRID_STRIDE_LOOP(e, n_samples)
         compute_act(&votes[(ull)e * CLASSES], &y_hat[(ull)e * CLASSES]);
 }
 
-extern "C" __global__ void loss_gradient(const float* __restrict__ y_hat, const float* __restrict__ y,
+extern "C" __global__ void act_loss_grad(const float* __restrict__ votes, const float* __restrict__ y,
+                                         float* __restrict__ y_hat, float* __restrict__ sums,
                                          float* __restrict__ grad, float* __restrict__ loss) {
-    if (threadIdx.x == 0 && blockIdx.x == 0)
-        compute_loss(y, y_hat, grad, loss);
-}
-
-extern "C" __global__ void compute_votes_neg_ck(const float* __restrict__ votes,
-                                                const float* __restrict__ clause_weights,
-                                                const int8_t* __restrict__ clause_output,
-                                                float* __restrict__ votes_neg_ck) {
-    GRID_STRIDE_LOOP(clause_class, (ull)TOTAL_CLAUSES * (ull)CLASSES) {
-        ull clause_id = clause_class / (ull)CLASSES;
-        ull class_id = clause_class % (ull)CLASSES;
-
-        if (!COALESCED && class_id != clause_id / (ull)CLAUSES_PER_CLASS) {
-            votes_neg_ck[clause_class] = votes[class_id];
-            continue;
-        }
-        int ck = clause_output[clause_id];
-        float w = clause_weights[weight_offset(class_id, clause_id)];
-        votes_neg_ck[clause_class] = votes[class_id] - (ck ? w : -w);
+    if (threadIdx.x == 0 && blockIdx.x == 0) {
+        compute_act(votes, y_hat);
+        compute_loss(y, y_hat, sums, grad, loss);
     }
 }
 
-extern "C" __global__ void compute_loss_neg_ck(const float* __restrict__ y_hat_neg_ck, const float* __restrict__ y,
-                                               float* __restrict__ loss_neg_ck) {
-    GRID_STRIDE_LOOP(clause_id, (ull)TOTAL_CLAUSES) {
-        float loss = 0.0f;
-        compute_loss(y, &y_hat_neg_ck[clause_id * (ull)CLASSES], nullptr, &loss);
-        loss_neg_ck[clause_id] = loss;
-    }
-}
-
-extern "C" __global__ void first_order_loss_neg_ck(const float* __restrict__ loss, const float* __restrict__ grad,
-                                                   const float* __restrict__ clause_weights,
-                                                   const int8_t* __restrict__ clause_output,
-                                                   float* __restrict__ loss_neg_ck) {
+extern "C" __global__ void compute_delta_l(const float* __restrict__ votes, const float* __restrict__ y,
+                                           const float* __restrict__ y_hat, const float* __restrict__ sums,
+                                           const float* __restrict__ loss, const float* __restrict__ grad,
+                                           const float* __restrict__ clause_weights,
+                                           const int8_t* __restrict__ clause_output, float* __restrict__ delta_l) {
     GRID_STRIDE_LOOP(clause, (ull)TOTAL_CLAUSES) {
+        int ck = clause_output[clause];
+#if DELTA_L_METHOD == DELTA_L_METHOD_FIRST_ORDER
         float s = 0.0f;
         ull class_id;
         LOOP_CLASS_ID(class_id, clause) { s += grad[class_id] * clause_weights[weight_offset(class_id, clause)]; }
-        loss_neg_ck[clause] = *loss - (clause_output[clause] ? s : -s) / NORM;
+        delta_l[clause] = (ck ? s : -s) / NORM;
+#else
+        delta_l[clause] = clause_delta_l(clause, ck, votes, y, y_hat, sums, *loss, clause_weights);
+#endif
     }
 }
 
@@ -96,7 +76,7 @@ __device__ inline uint8_t select_fb_delta_l(const ull seed, ull rng_id, float up
 }
 
 extern "C" __global__ void
-decide_feedback_delta_l(const ull* __restrict__ rng_keys, const int e, const float* __restrict__ loss, const float* __restrict__ loss_neg_ck,
+decide_feedback_delta_l(const ull* __restrict__ rng_keys, const int e, const float* __restrict__ delta_l,
                         const NLITS_T* __restrict__ clause_len, const int8_t* __restrict__ clause_output,
                         const int8_t* __restrict__ clause_drop_mask, const float lambda_, uint* __restrict__ t1b_n,
                         uint* __restrict__ t1b_cid, NCLASSES_T* __restrict__ t1b_cnt, uint* __restrict__ t1a_t2_n,
@@ -109,7 +89,7 @@ decide_feedback_delta_l(const ull* __restrict__ rng_keys, const int e, const flo
 
         int ck = clause_output[clause_id];
         bool has_space = (clause_len[clause_id] < (NLITS_T)MAX_INCLUDED_LITERALS);
-        float delta_L = *loss - loss_neg_ck[clause_id];
+        float delta_L = delta_l[clause_id];
         float update_prob = 1.0f - expf(-lambda_ * fabsf(delta_L));
         uint8_t fb = select_fb_delta_l(seed, clause_id, update_prob, delta_L, ck, has_space);
         append_fb_lists(clause_id, fb == FB_T1A, fb == FB_T1B, fb == FB_T2, t1b_n, t1b_cid, t1b_cnt, t1a_t2_n, t1a_t2_cid, t1a_cnt, t2_cnt);

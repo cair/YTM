@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from .support import activation, guided, loss_and_grad, set_clauses, set_weights
+from .support import act_loss_grad, activation, guided, norm, set_clauses, set_weights
 
 torch = pytest.importorskip("torch")
 F = torch.nn.functional
@@ -78,10 +78,6 @@ def test_custom_normalized_activation(device):
 
 def _t(a):
     return torch.tensor(np.asarray(a), dtype=torch.float64)
-
-
-def _act(name, z):
-    return {"softmax": lambda: torch.softmax(z, 0), "sigmoid": lambda: torch.sigmoid(z), "identity": lambda: z}[name]()
 
 
 # own transcriptions of act_loss.py as written (no library reference exists): consistency of loss and gradient only
@@ -167,7 +163,7 @@ def _focal_bce_ref(z, y):
 def test_loss_value_and_gradient_match_reference(device, case):
     """Loss equals the reference loss; grad equals dL/dz by autograd. Library-backed cases are marked in CASES; the rest
     only prove the hand-derived gradient is consistent with the loss as written, not that the loss matches its paper."""
-    _name, loss, act, y, ref, _lib = case
+    _name, loss, _act_name, y, ref, _lib = case
     ref = ref or _focal_bce_ref
     tm = guided("multi", device, n_classes=C, act_loss=loss)
     z = _t(Z).requires_grad_(True)
@@ -175,8 +171,7 @@ def test_loss_value_and_gradient_match_reference(device, case):
     ref_loss = ref(z, yt)
     (ref_grad,) = torch.autograd.grad(ref_loss, z)
 
-    y_hat = _act(act, z).detach().numpy()
-    got_loss, got_grad = loss_and_grad(tm, y_hat, y)
+    _, got_loss, got_grad = act_loss_grad(tm, Z * norm(tm), y)
 
     assert got_loss == pytest.approx(float(ref_loss.detach()), rel=2e-4, abs=1e-5)
     assert np.allclose(got_grad, ref_grad.numpy(), rtol=2e-3, atol=2e-5)
@@ -185,7 +180,7 @@ def test_loss_value_and_gradient_match_reference(device, case):
 def test_huber_loss_matches_scipy():
     """scipy.special.huber is an independent implementation of the same piecewise loss."""
     tm = guided("multi", "cpu:1", n_classes=C, act_loss=Huber(delta=0.5))
-    loss, _ = loss_and_grad(tm, Z, REAL)
+    _, loss, _ = act_loss_grad(tm, Z * norm(tm), REAL)
     assert loss == pytest.approx(float(scipy_special.huber(0.5, REAL - Z).sum()), rel=1e-5)
 
 
@@ -193,7 +188,8 @@ def test_saturated_bce_loss_is_bounded_by_eps_and_the_gradient_is_still_exact(de
     """Torch's logits BCE grows linearly in |z|; ours takes log(y_hat + eps), so it caps at -log(eps) per class.
     The gradient y_hat - y never touches the log and stays exact."""
     tm = guided("multi", device, n_classes=2, act_loss=SigmoidBCE())
-    loss, grad = loss_and_grad(tm, [0.0, 1.0], [1.0, 0.0])
+    y_hat, loss, grad = act_loss_grad(tm, [-1e13, 1e13], [1.0, 0.0])
+    assert np.array_equal(y_hat, [0.0, 1.0])
     assert loss == pytest.approx(2 * -np.log(1e-7), rel=1e-3)
     assert np.array_equal(grad, [-1.0, 1.0])
 
@@ -232,6 +228,5 @@ def test_activation_loss_and_gradient_stay_finite_for_finite_votes(device, loss,
     """Votes reach about max_weight * n_clauses (1e13 at defaults). Every act x loss must stay finite there
     (softmax max-shift, expf overflow, powf(0, gamma-1), 1/(D*D)). NaN or inf here would silently poison every weight."""
     tm = guided("multi", device, n_classes=C, act_loss=loss)
-    y_hat = activation(tm, votes)
-    got_loss, grad = loss_and_grad(tm, y_hat, y)
+    y_hat, got_loss, grad = act_loss_grad(tm, votes, y)
     assert np.all(np.isfinite(y_hat)) and np.isfinite(got_loss) and np.all(np.isfinite(grad))

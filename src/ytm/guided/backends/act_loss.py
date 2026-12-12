@@ -119,23 +119,45 @@ INLINE_FN void compute_act(const float* RESTRICT votes, float* RESTRICT y_hat) {
 """
 
     def loss_src_generator(self) -> str:
-        """Generate the C source of ``compute_loss(ys, y_hats, grad, loss)`` from the loss expressions.
+        """Generate the C source of the loss from the loss expressions.
 
-        Each sum of ``loss_sum_c`` becomes a local float, set to 0 and then accumulated over the classes. Then
-        ``loss_expr`` is written to ``loss`` and, per class, ``loss_grad_wrt_z`` to ``grad``. Either pointer can be
-        NULL, then that output is skipped. ``ys``, ``y_hats``, ``grad`` and ``loss`` are reserved names.
+        Generates, in order:
+
+        - ``preamble``.
+        - ``loss_term_<name>(c, y, y_hat)`` for each sum of ``loss_sum_c``: one class's term.
+        - ``loss_from_sums(<sum names>)``: ``loss_expr`` as a function of the sums.
+        - ``compute_loss(ys, y_hats, sums, grad, loss)``: accumulates the sums over the classes, then writes them to
+          ``sums``, ``loss_expr`` to ``loss`` and, per class, ``loss_grad_wrt_z`` to ``grad``. Any of the three
+          pointers can be NULL, then that output is skipped.
+
+        ``ys``, ``y_hats``, ``sums``, ``grad``, ``loss``, ``loss_from_sums`` and ``loss_term_<name>`` are reserved
+        names.
 
         Returns
         -------
         str
             C source, added to the kernel code by the backends.
         """
-        sum_inits = "\n".join(rf"    float {name} = 0.0f;" for name in self.loss_sum_c)
-        sum_updates = "\n".join(rf"        {name} += ({expr});" for name, expr in self.loss_sum_c.items())
+        names = list(self.loss_sum_c)
+
+        terms = "\n".join(
+            rf"INLINE_FN float loss_term_{name}(int c, float y, float y_hat) {{ return ({expr}); }}"
+            for name, expr in self.loss_sum_c.items()
+        )
+        params = ", ".join(f"float {name}" for name in names)
+
+        sum_inits = "\n".join(rf"    float {name} = 0.0f;" for name in names)
+        sum_updates = "\n".join(rf"        {name} += loss_term_{name}(c, y, y_hat);" for name in names)
+        sum_writes = "\n".join(rf"        sums[{k}] = {name};" for k, name in enumerate(names))
 
         return rf"""
 {self.preamble}
-INLINE_FN void compute_loss(const float* RESTRICT ys, const float* RESTRICT y_hats, float* RESTRICT grad, float* RESTRICT loss) {{
+
+{terms}
+
+INLINE_FN float loss_from_sums({params}) {{ return ({self.loss_expr}); }}
+
+INLINE_FN void compute_loss(const float* RESTRICT ys, const float* RESTRICT y_hats, float* RESTRICT sums, float* RESTRICT grad, float* RESTRICT loss) {{
 {sum_inits}
 
     for (int c = 0; c < CLASSES; c++) {{
@@ -144,8 +166,12 @@ INLINE_FN void compute_loss(const float* RESTRICT ys, const float* RESTRICT y_ha
 {sum_updates}
     }}
 
+    if (sums) {{
+{sum_writes}
+    }}
+
     if (loss)
-        *loss = ({self.loss_expr});
+        *loss = loss_from_sums({", ".join(names)});
 
     if (grad) {{
         for (int c = 0; c < CLASSES; c++) {{
@@ -154,6 +180,74 @@ INLINE_FN void compute_loss(const float* RESTRICT ys, const float* RESTRICT y_ha
             grad[c] = ({self.loss_grad_wrt_z});
         }}
     }}
+}}
+"""
+
+    def delta_l_src_generator(self) -> str:
+        """Generate the C source of ``clause_delta_l``, the exact change in loss when one clause output flips.
+
+        ``clause_delta_l(clause, ck, votes, ys, y_hats, sums, loss, clause_weights)`` returns
+        ``loss - L(z')``, where ``z'`` are the normalized votes with the clause flipped. Only the sums change, so
+        ``L(z') = loss_from_sums(sums + ds)``, with ``ds`` the change of each class's terms:
+
+        - Not ``normalized``: only the classes the clause votes for change.
+        - ``normalized``: every output changes, through the sum over all outputs.
+
+        Uses the functions of :meth:`loss_src_generator` and :meth:`act_src_generator`.
+
+        Returns
+        -------
+        str
+            C source, added to the kernel code by the backends.
+        """
+        names = list(self.loss_sum_c)
+        expr = self.activation_expr
+
+        ds_updates = "\n".join(
+            rf"        ds[{k}] += loss_term_{name}(c, y, y_hat_new) - loss_term_{name}(c, y, y_hats[c]);" for k, name in enumerate(names)
+        )
+        new_sums = ", ".join(f"sums[{k}] + ds[{k}]" for k in range(len(names)))
+
+        if self.normalized:
+            body = rf"""
+    float z_max = -INFINITY;
+    for (int c = 0; c < CLASSES; c++) {{
+        float z = flipped_z(c, clause, ck, votes, clause_weights);
+        if (z > z_max)
+            z_max = z;
+    }}
+
+    float total = 0.0f;
+    for (int c = 0; c < CLASSES; c++) {{
+        float z = flipped_z(c, clause, ck, votes, clause_weights);
+        total += ({expr});
+    }}
+
+    for (int c = 0; c < CLASSES; c++) {{
+        float z = flipped_z(c, clause, ck, votes, clause_weights);
+        float y = ys[c];
+        float y_hat_new = ({expr}) / total;
+{ds_updates}
+    }}
+"""
+        else:
+            body = rf"""
+    ull class_id;
+    LOOP_CLASS_ID(class_id, clause) {{
+        int c = (int)class_id;
+        float z = flipped_z(c, clause, ck, votes, clause_weights);
+        float y = ys[c];
+        float y_hat_new = ({expr});
+{ds_updates}
+    }}
+"""
+
+        return rf"""
+INLINE_FN float clause_delta_l(ull clause, int ck, const float* RESTRICT votes, const float* RESTRICT ys, const float* RESTRICT y_hats,
+                               const float* RESTRICT sums, float loss, const float* RESTRICT clause_weights) {{
+    float ds[{len(names)}] = {{0.0f}};
+{body}
+    return loss - loss_from_sums({new_sums});
 }}
 """
 
