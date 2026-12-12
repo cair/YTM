@@ -14,9 +14,9 @@
 #define DELTA_L_METHOD_FIRST_ORDER 1
 #define DELTA_L_METHOD DELTA_L_METHOD_EXACT
 
-INLINE_FN void compute_act(const float* restrict votes, float* restrict y_hat) {}
-INLINE_FN void compute_loss(const float* restrict y, const float* restrict y_hat, float* restrict loss_sums, float* restrict loss_sums_per_class,
-                            float* restrict grad, float* restrict loss) {}
+INLINE_FN void compute_act(const float* restrict votes, float* restrict y_hat, float* restrict z_max_out, float* restrict log_total_out) {}
+INLINE_FN void compute_loss(const float* restrict votes, const float* restrict y, const float* restrict y_hat, float z_max, float log_total,
+                            float* restrict loss_sums, float* restrict loss_sums_per_class, float* restrict grad, float* restrict loss) {}
 INLINE_FN float clause_delta_l(ull clause, int ck, const float* restrict votes, const float* restrict ys,
                                const float* restrict y_hats, const float* restrict loss_sums, const float* restrict loss_sums_per_class,
                                float loss, const float* restrict clause_weights) { return 0.0f; }
@@ -25,13 +25,14 @@ INLINE_FN float clause_delta_l(ull clause, int ck, const float* restrict votes, 
 void votes_activation_batch(const float* restrict votes, int n_samples, float* restrict y_hat) {
 #pragma omp parallel for schedule(static) num_threads(ytm_n_threads)
     for (int e = 0; e < n_samples; e++)
-        compute_act(&votes[(ull)e * CLASSES], &y_hat[(ull)e * CLASSES]);
+        compute_act(&votes[(ull)e * CLASSES], &y_hat[(ull)e * CLASSES], NULL, NULL);
 }
 
 void act_loss_grad(const float* restrict votes, const float* restrict y, float* restrict y_hat, float* restrict loss_sums,
                    float* restrict loss_sums_per_class, float* restrict grad, float* restrict loss) {
-    compute_act(votes, y_hat);
-    compute_loss(y, y_hat, loss_sums, loss_sums_per_class, grad, loss);
+    float z_max, log_total;
+    compute_act(votes, y_hat, &z_max, &log_total);
+    compute_loss(votes, y, y_hat, z_max, log_total, loss_sums, loss_sums_per_class, grad, loss);
 }
 
 void compute_delta_l(const float* restrict votes, const float* restrict y, const float* restrict y_hat,

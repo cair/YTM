@@ -15,9 +15,9 @@
 #define DELTA_L_METHOD_FIRST_ORDER 1
 #define DELTA_L_METHOD DELTA_L_METHOD_EXACT
 
-INLINE_FN void compute_act(const float* RESTRICT votes, float* RESTRICT y_hat) {}
-INLINE_FN void compute_loss(const float* RESTRICT y, const float* RESTRICT y_hat, float* RESTRICT loss_sums, float* RESTRICT loss_sums_per_class,
-                            float* RESTRICT grad, float* RESTRICT loss) {}
+INLINE_FN void compute_act(const float* RESTRICT votes, float* RESTRICT y_hat, float* RESTRICT z_max_out, float* RESTRICT log_total_out) {}
+INLINE_FN void compute_loss(const float* RESTRICT votes, const float* RESTRICT y, const float* RESTRICT y_hat, float z_max, float log_total,
+                            float* RESTRICT loss_sums, float* RESTRICT loss_sums_per_class, float* RESTRICT grad, float* RESTRICT loss) {}
 INLINE_FN float clause_delta_l(ull clause, int ck, const float* RESTRICT votes, const float* RESTRICT ys,
                                const float* RESTRICT y_hats, const float* RESTRICT loss_sums, const float* RESTRICT loss_sums_per_class,
                                float loss, const float* RESTRICT clause_weights) { return 0.0f; }
@@ -28,7 +28,7 @@ extern "C" __global__ void votes_activation_batch(const float* __restrict__ vote
                                                   float* __restrict__ y_hat) {
     GRID_STRIDE_LOOP(t, (ull)n_samples * LANE_COUNT) {
         ull e = t / LANE_COUNT;
-        compute_act(&votes[e * CLASSES], &y_hat[e * CLASSES]);
+        compute_act(&votes[e * CLASSES], &y_hat[e * CLASSES], NULL, NULL);
     }
 }
 
@@ -37,8 +37,9 @@ extern "C" __global__ void act_loss_grad(const float* __restrict__ votes, const 
                                          float* __restrict__ loss_sums_per_class, float* __restrict__ grad,
                                          float* __restrict__ loss) {
     if (threadIdx.x < LANE_COUNT && blockIdx.x == 0) {
-        compute_act(votes, y_hat);
-        compute_loss(y, y_hat, loss_sums, loss_sums_per_class, grad, loss);
+        float z_max, log_total;
+        compute_act(votes, y_hat, &z_max, &log_total);
+        compute_loss(votes, y, y_hat, z_max, log_total, loss_sums, loss_sums_per_class, grad, loss);
     }
 }
 

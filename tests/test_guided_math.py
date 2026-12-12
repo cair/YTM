@@ -87,9 +87,9 @@ def _asl(z, y, gp=0.0, gn=4.0, clip=0.05, eps=1e-7):
     return -(y * (1 - p) ** gp * torch.log(p.clamp(min=eps)) + (1 - y) * pm**gn * torch.log((1 - pm).clamp(min=eps))).sum()
 
 
-def _sce(z, y, a=1.0, b=1.0, eps=1e-4, eps_hat=1e-7):
+def _sce(z, y, a=1.0, b=1.0, eps=1e-4):
     p = torch.softmax(z, 0)
-    return a * -(y * torch.log(p + eps_hat)).sum() + b * -(p * torch.log(y + eps)).sum()
+    return a * -(y * torch.log_softmax(z, 0)).sum() + b * -(p * torch.log(y + eps)).sum()
 
 
 def _tversky(z, y, a=0.5, b=0.5, eps=1e-7):
@@ -100,7 +100,7 @@ def _tversky(z, y, a=0.5, b=0.5, eps=1e-7):
 
 def _focal_ce(z, y, alpha=1.0, gamma=2.0, eps=1e-7):
     p = torch.softmax(z, 0)
-    return -(alpha * y * (1 - p) ** gamma * torch.log(p + eps)).sum()
+    return -(alpha * y * (1 - p).clamp(min=eps) ** gamma * torch.log_softmax(z, 0)).sum()
 
 
 def _bce_pos_neg(z, y, pw, nw):
@@ -184,13 +184,15 @@ def test_huber_loss_matches_scipy():
     assert loss == pytest.approx(float(scipy_special.huber(0.5, REAL - Z).sum()), rel=1e-5)
 
 
-def test_saturated_bce_loss_is_bounded_by_eps_and_the_gradient_is_still_exact(device):
-    """Torch's logits BCE grows linearly in |z|; ours takes log(y_hat + eps), so it caps at -log(eps) per class.
-    The gradient y_hat - y never touches the log and stays exact."""
+def test_saturated_bce_loss_matches_logits_bce_and_the_gradient_is_still_exact(device):
+    """At saturation y_hat rounds to 0 and 1, but the loss is written in terms of z, so it still matches torch's
+    logits BCE, which grows linearly in |z|. The gradient y_hat - y never touches the log and stays exact."""
     tm = guided("multi", device, n_classes=2, act_loss=SigmoidBCE())
-    y_hat, loss, grad = act_loss_grad(tm, [-1e13, 1e13], [1.0, 0.0])
+    votes = np.array([-1e13, 1e13])
+    y_hat, loss, grad = act_loss_grad(tm, votes, [1.0, 0.0])
+    ref = F.binary_cross_entropy_with_logits(_t(votes / norm(tm)), _t([1.0, 0.0]), reduction="sum")
     assert np.array_equal(y_hat, [0.0, 1.0])
-    assert loss == pytest.approx(2 * -np.log(1e-7), rel=1e-3)
+    assert loss == pytest.approx(float(ref), rel=1e-5)
     assert np.array_equal(grad, [-1.0, 1.0])
 
 

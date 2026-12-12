@@ -28,10 +28,13 @@ class ActLoss:
 
     loss_sum_c : dict of str to str, mandatory
         Sums over the classes of one sample. Each key names a sum, each value is the C expression of one class's
-        term, in terms of ``c`` (class index), ``y`` (its target) and ``y_hat`` (its activated output).
-        For example, cross-entropy with a weighted gradient needs two sums::
+        term, in terms of ``c`` (class index), ``y`` (its target), ``y_hat`` (its activated output) and ``z`` (its
+        pre-activation). When ``normalized`` is True it may also use ``z_max`` and ``log_total``, the log of the sum
+        the outputs are divided by, so that ``log(y_hat) = z - z_max - log_total`` for softmax. Writing logs in terms
+        of ``z`` keeps them exact where ``y_hat`` rounds to 0 or 1. For example, softmax cross-entropy with a
+        gradient that is exact for targets not summing to 1 needs two sums::
 
-            loss_sum_c = {"ce": "-y * logf(y_hat)", "y_sum": "y"}
+            loss_sum_c = {"ce": "-y * (z - z_max - log_total)", "y_sum": "y"}
 
         gives ``ce = sum_c -y_c * log(y_hat_c)`` and ``y_sum = sum_c y_c``, which ``loss_expr`` and
         ``loss_grad_wrt_z`` can then use by name (``loss_expr = "ce"``, ``loss_grad_wrt_z = "y_sum * y_hat - y"``).
@@ -41,7 +44,7 @@ class ActLoss:
 
     loss_grad_wrt_z : str, mandatory
         C expression of ``dL/dz_c``, the gradient of the loss with respect to ``z_c = votes_c / NORM`` of class
-        ``c``, in terms of ``c``, ``y``, ``y_hat`` and the sum names (keys of ``loss_sum_c``).
+        ``c``, in terms of the names available to ``loss_sum_c`` and the sum names (keys of ``loss_sum_c``).
 
     preamble : str, default=""
         C code placed before the loss: constants, per-class arrays, helper functions.
@@ -72,10 +75,12 @@ class ActLoss:
         self.decision_threshold = value
 
     def act_src_generator(self) -> str:
-        """Generate the C source of ``compute_act(votes, y_hat)`` from ``activation_expr``.
+        """Generate the C source of ``compute_act(votes, y_hat, z_max_out, log_total_out)`` from ``activation_expr``.
 
         For each output, ``z = votes / NORM`` and ``y_hat = activation_expr``. When ``normalized`` is True, ``z_max``
         (largest ``z`` of the sample) is computed first, and each output is then divided by the sum over all outputs.
+        ``z_max`` and the log of that sum are written to ``z_max_out`` and ``log_total_out`` (0 when not
+        ``normalized``), for the loss. Either pointer can be NULL.
         On CUDA the lanes of a warp share the classes of one sample (``LANE_LOOP``, ``lane_max``, ``lane_sum``).
 
         Returns
@@ -106,6 +111,11 @@ class ActLoss:
 
     LANE_LOOP(c)
         y_hat[c] /= total;
+
+    if (z_max_out)
+        *z_max_out = z_max;
+    if (log_total_out)
+        *log_total_out = logf(total);
 """
         else:
             body = rf"""
@@ -113,10 +123,16 @@ class ActLoss:
         float z = votes[c] / NORM;
         y_hat[c] = ({expr});
     }}
+
+    if (z_max_out)
+        *z_max_out = 0.0f;
+    if (log_total_out)
+        *log_total_out = 0.0f;
 """
 
         return rf"""
-INLINE_FN void compute_act(const float* RESTRICT votes, float* RESTRICT y_hat) {{
+INLINE_FN void compute_act(const float* RESTRICT votes, float* RESTRICT y_hat, float* RESTRICT z_max_out,
+                           float* RESTRICT log_total_out) {{
 {body}
 }}
 """
@@ -127,16 +143,18 @@ INLINE_FN void compute_act(const float* RESTRICT votes, float* RESTRICT y_hat) {
         Generates, in order:
 
         - ``preamble``.
-        - ``loss_sum_c_<name>(c, y, y_hat)`` for each key of ``loss_sum_c``: its expression for one class.
+        - ``loss_sum_c_<name>(c, y, y_hat, z, z_max, log_total)`` for each key of ``loss_sum_c``: its expression for
+          one class.
         - ``loss_from_sums(<sum names>)``: ``loss_expr`` as a function of the sums.
-        - ``compute_loss(ys, y_hats, loss_sums, loss_sums_per_class, grad, loss)``: evaluates ``loss_sum_c`` for
+        - ``compute_loss(votes, ys, y_hats, z_max, log_total, loss_sums, loss_sums_per_class, grad, loss)``:
+          evaluates ``loss_sum_c`` for
           every class and sums over the classes. Writes the per-class values to ``loss_sums_per_class``
           (``loss_sums_per_class[k * CLASSES + c]`` for the ``k``-th key), their sums to ``loss_sums``, the loss to
           ``loss`` and, per class, ``loss_grad_wrt_z`` to ``grad``. Any of the four pointers can be NULL, then that
           output is skipped. In numpy terms, ``loss_sums = loss_sums_per_class.sum(axis=1)`` and
           ``loss = loss_expr(*loss_sums)``.
 
-        ``ys``, ``y_hats``, ``loss_sums``, ``loss_sums_per_class``, ``grad``, ``loss``, ``loss_from_sums``,
+        ``votes``, ``ys``, ``y_hats``, ``loss_sums``, ``loss_sums_per_class``, ``grad``, ``loss``, ``loss_from_sums``,
         ``loss_sum_c_<name>`` and ``<name>_c`` are reserved names.
 
         Returns
@@ -147,14 +165,14 @@ INLINE_FN void compute_act(const float* RESTRICT votes, float* RESTRICT y_hat) {
         names = list(self.loss_sum_c)
 
         sum_c_functions = "\n".join(
-            rf"INLINE_FN float loss_sum_c_{name}(int c, float y, float y_hat) {{ return ({expr}); }}"
+            rf"INLINE_FN float loss_sum_c_{name}(int c, float y, float y_hat, float z, float z_max, float log_total) {{ return ({expr}); }}"
             for name, expr in self.loss_sum_c.items()
         )
         params = ", ".join(f"float {name}" for name in names)
 
         sum_inits = "\n".join(rf"    float {name} = 0.0f;" for name in names)
         sum_updates = "\n".join(
-            rf"""        float {name}_c = loss_sum_c_{name}(c, y, y_hat);
+            rf"""        float {name}_c = loss_sum_c_{name}(c, y, y_hat, z, z_max, log_total);
         {name} += {name}_c;
         if (loss_sums_per_class)
             loss_sums_per_class[{k} * CLASSES + c] = {name}_c;"""
@@ -170,14 +188,15 @@ INLINE_FN void compute_act(const float* RESTRICT votes, float* RESTRICT y_hat) {
 
 INLINE_FN float loss_from_sums({params}) {{ return ({self.loss_expr}); }}
 
-INLINE_FN void compute_loss(const float* RESTRICT ys, const float* RESTRICT y_hats, float* RESTRICT loss_sums,
-                            float* RESTRICT loss_sums_per_class,
+INLINE_FN void compute_loss(const float* RESTRICT votes, const float* RESTRICT ys, const float* RESTRICT y_hats, float z_max,
+                            float log_total, float* RESTRICT loss_sums, float* RESTRICT loss_sums_per_class,
                             float* RESTRICT grad, float* RESTRICT loss) {{
 {sum_inits}
 
     LANE_LOOP(c) {{
         float y = ys[c];
         float y_hat = y_hats[c];
+        float z = votes[c] / NORM;
 {sum_updates}
     }}
 
@@ -194,6 +213,7 @@ INLINE_FN void compute_loss(const float* RESTRICT ys, const float* RESTRICT y_ha
         LANE_LOOP(c) {{
             float y = ys[c];
             float y_hat = y_hats[c];
+            float z = votes[c] / NORM;
             grad[c] = ({self.loss_grad_wrt_z});
         }}
     }}
@@ -224,7 +244,7 @@ INLINE_FN void compute_loss(const float* RESTRICT ys, const float* RESTRICT y_ha
         expr = self.activation_expr
 
         ds_updates = "\n".join(
-            rf"        ds[{k}] += loss_sum_c_{name}(c, y, y_hat_new) - loss_sums_per_class[{k} * CLASSES + c];"
+            rf"        ds[{k}] += loss_sum_c_{name}(c, y, y_hat_new, z, z_max, log_total) - loss_sums_per_class[{k} * CLASSES + c];"
             for k, name in enumerate(names)
         )
         ds_reduces = "\n".join(rf"    ds[{k}] = lane_sum(ds[{k}]);" for k in range(len(names)))
@@ -246,6 +266,7 @@ INLINE_FN void compute_loss(const float* RESTRICT ys, const float* RESTRICT y_ha
         total += ({expr});
     }}
     total = lane_sum(total);
+    float log_total = logf(total);
 
     LANE_LOOP(c) {{
         float z = flipped_z(c, clause, ck, votes, clause_weights);
@@ -256,6 +277,8 @@ INLINE_FN void compute_loss(const float* RESTRICT ys, const float* RESTRICT y_ha
 """
         else:
             body = rf"""
+    float z_max = 0.0f;
+    float log_total = 0.0f;
     ull class_id;
     LANE_CLASS_LOOP(class_id, clause) {{
         int c = (int)class_id;
@@ -284,9 +307,6 @@ class SoftmaxCE(ActLoss):
 
     Parameters
     ----------
-    eps : float, default=1e-7
-        Added inside the log, must be > 0.
-
     weights : array-like of float, default=None
         Per-class weights, one per class. None weights every class by 1.
     """
@@ -297,22 +317,17 @@ class SoftmaxCE(ActLoss):
     decision_threshold = 0.5
     normalized = True
 
-    def __init__(self, eps: float = 1e-7, weights: list[float] | np.ndarray | None = None):
-        assert eps > 0, f"eps must be > 0, got {eps}"
-
-        self.eps = eps
+    def __init__(self, weights: list[float] | np.ndarray | None = None):
         self.weights = None if weights is None else np.asarray(weights, dtype=np.float32)
 
-        ep = _c_float(eps)
-
         if self.weights is None:
-            self.loss_sum_c = {"ce": rf"-y * logf(y_hat + {ep})"}
+            self.loss_sum_c = {"ce": "-y * (z - z_max - log_total)"}
             self.loss_expr = "ce"
             self.loss_grad_wrt_z = "y_hat - y"
         else:
             self.preamble = rf"static const float _weights[CLASSES] = {{{_c_array(self.weights)}}};"
             self.loss_sum_c = {
-                "ce": rf"_weights[c] * y * logf(y_hat + {ep})",
+                "ce": "_weights[c] * y * (z - z_max - log_total)",
                 "W": "_weights[c] * y",
             }
             self.loss_expr = "-ce"
@@ -324,9 +339,6 @@ class SigmoidBCE(ActLoss):
 
     Parameters
     ----------
-    eps : float, default=1e-7
-        Added inside the logs, must be > 0.
-
     pos_weights : array-like of float, default=None
         Per-class weights of the positive term, one per class. None weights it by 1.
 
@@ -341,13 +353,9 @@ class SigmoidBCE(ActLoss):
 
     def __init__(
         self,
-        eps: float = 1e-7,
         pos_weights: list[float] | np.ndarray | None = None,
         neg_weights: list[float] | np.ndarray | None = None,
     ):
-        assert eps > 0, f"eps must be > 0, got {eps}"
-
-        self.eps = eps
         self.pos_weights = None if pos_weights is None else np.asarray(pos_weights, dtype=np.float32)
         self.neg_weights = None if neg_weights is None else np.asarray(neg_weights, dtype=np.float32)
 
@@ -356,10 +364,8 @@ class SigmoidBCE(ActLoss):
                 f"pos_weights and neg_weights must have the same length, got {len(self.pos_weights)} and {len(self.neg_weights)}"
             )
 
-        ep = _c_float(eps)
-
         if self.pos_weights is None and self.neg_weights is None:
-            self.loss_sum_c = {"bce": rf"-(y * logf(y_hat + {ep}) + (1.0f - y) * logf(1.0f - y_hat + {ep}))"}
+            self.loss_sum_c = {"bce": "y * softplusf(-z) + (1.0f - y) * softplusf(z)"}
             self.loss_expr = "bce"
             self.loss_grad_wrt_z = "y_hat - y"
         else:
@@ -371,7 +377,7 @@ static const float _pos_weights[CLASSES] = {{{_c_array(pos_weights)}}};
 static const float _neg_weights[CLASSES] = {{{_c_array(neg_weights)}}};
 """
             self.loss_sum_c = {
-                "bce": rf"-(_pos_weights[c] * y * logf(y_hat + {ep}) + _neg_weights[c] * (1.0f - y) * logf(1.0f - y_hat + {ep}))",
+                "bce": "_pos_weights[c] * y * softplusf(-z) + _neg_weights[c] * (1.0f - y) * softplusf(z)",
             }
             self.loss_expr = "bce"
             self.loss_grad_wrt_z = "_neg_weights[c] * (1.0f - y) * y_hat - _pos_weights[c] * y * (1.0f - y_hat)"
@@ -513,9 +519,6 @@ class SCE(ActLoss):
 
     eps : float, default=1e-4
         Added to the targets inside the reverse term's log, must be > 0.
-
-    eps_hat : float, default=1e-7
-        Added to the predictions inside the cross-entropy log, must be > 0.
     """
 
     activation_name = "softmax"
@@ -524,19 +527,18 @@ class SCE(ActLoss):
     decision_threshold = 0.5
     normalized = True
 
-    def __init__(self, alpha: float = 1.0, beta: float = 1.0, eps: float = 1e-4, eps_hat: float = 1e-7):
+    def __init__(self, alpha: float = 1.0, beta: float = 1.0, eps: float = 1e-4):
         assert alpha >= 0 and beta >= 0, f"alpha and beta must be >= 0, got {alpha} and {beta}"
-        assert eps > 0 and eps_hat > 0, f"eps and eps_hat must be > 0, got {eps} and {eps_hat}"
+        assert eps > 0, f"eps must be > 0, got {eps}"
 
         self.alpha = alpha
         self.beta = beta
         self.eps = eps
-        self.eps_hat = eps_hat
 
-        a, b, ep, eh = _c_float(alpha), _c_float(beta), _c_float(eps), _c_float(eps_hat)
+        a, b, ep = _c_float(alpha), _c_float(beta), _c_float(eps)
 
         self.loss_sum_c = {
-            "ce": rf"y * logf(y_hat + {eh})",
+            "ce": "y * (z - z_max - log_total)",
             "rce": rf"y_hat * logf(y + {ep})",
         }
         self.loss_expr = rf"-{a} * ce - {b} * rce"
@@ -594,9 +596,6 @@ class FocalBCE(ActLoss):
 
     gamma : float, default=2.0
         Focusing exponent, must be >= 0. 0 gives weighted binary cross-entropy.
-
-    eps : float, default=1e-7
-        Added inside the logs, must be > 0.
     """
 
     activation_name = "sigmoid"
@@ -604,27 +603,25 @@ class FocalBCE(ActLoss):
     loss_name = "focal_bce"
     decision_threshold = 0.5
 
-    def __init__(self, alpha: float = 0.25, gamma: float = 2.0, eps: float = 1e-7):
+    def __init__(self, alpha: float = 0.25, gamma: float = 2.0):
         assert 0 <= alpha <= 1, f"alpha must be in [0, 1], got {alpha}"
         assert gamma >= 0, f"gamma must be >= 0, got {gamma}"
-        assert eps > 0, f"eps must be > 0, got {eps}"
 
         self.alpha = alpha
         self.gamma = gamma
-        self.eps = eps
 
-        a, g, ep = _c_float(alpha), _c_float(gamma), _c_float(eps)
+        a, g = _c_float(alpha), _c_float(gamma)
 
         self.loss_sum_c = {
             "focal": (
-                rf"-(y * {a} * powf(1.0f - y_hat, {g}) * logf(y_hat + {ep}) "
-                rf"+ (1.0f - y) * (1.0f - {a}) * powf(y_hat, {g}) * logf(1.0f - y_hat + {ep}))"
+                rf"y * {a} * powf(1.0f - y_hat, {g}) * softplusf(-z) "
+                rf"+ (1.0f - y) * (1.0f - {a}) * powf(y_hat, {g}) * softplusf(z)"
             ),
         }
         self.loss_expr = "focal"
         self.loss_grad_wrt_z = (
-            rf"-(y * {a} * (powf(1.0f - y_hat, {g} + 1.0f) - {g} * powf(1.0f - y_hat, {g}) * y_hat * logf(y_hat + {ep})) "
-            rf"+ (1.0f - y) * (1.0f - {a}) * ({g} * powf(y_hat, {g}) * (1.0f - y_hat) * logf(1.0f - y_hat + {ep}) - powf(y_hat, {g} + 1.0f)))"
+            rf"-(y * {a} * (powf(1.0f - y_hat, {g} + 1.0f) + {g} * powf(1.0f - y_hat, {g}) * y_hat * softplusf(-z)) "
+            rf"- (1.0f - y) * (1.0f - {a}) * ({g} * powf(y_hat, {g}) * (1.0f - y_hat) * softplusf(z) + powf(y_hat, {g} + 1.0f)))"
         )
 
 
@@ -640,7 +637,7 @@ class FocalCE(ActLoss):
         Focusing exponent, must be >= 0. 0 gives cross-entropy.
 
     eps : float, default=1e-7
-        Added inside the log and floors ``1 - p``, must be > 0.
+        Floors ``1 - p`` and is added to ``p`` where the gradient divides by it, must be > 0.
     """
 
     activation_name = "softmax"
@@ -661,14 +658,14 @@ class FocalCE(ActLoss):
         a, gm, ep = _c_float(alpha), _c_float(gamma), _c_float(eps)
 
         self.preamble = rf"""
-INLINE_FN float _focal_ce_g(float y, float p) {{
+INLINE_FN float _focal_ce_g(float y, float p, float log_p) {{
     float q = fmaxf(1.0f - p, {ep});
-    return {a} * y * ({gm} * powf(q, {gm} - 1.0f) * logf(p + {ep}) - powf(q, {gm}) / (p + {ep}));
+    return {a} * y * ({gm} * powf(q, {gm} - 1.0f) * log_p - powf(q, {gm}) / (p + {ep}));
 }}
 """
         self.loss_sum_c = {
-            "focal": rf"{a} * y * powf(fmaxf(1.0f - y_hat, {ep}), {gm}) * logf(y_hat + {ep})",
-            "gp": "_focal_ce_g(y, y_hat) * y_hat",
+            "focal": rf"{a} * y * powf(fmaxf(1.0f - y_hat, {ep}), {gm}) * (z - z_max - log_total)",
+            "gp": "_focal_ce_g(y, y_hat, z - z_max - log_total) * y_hat",
         }
         self.loss_expr = "-focal"
-        self.loss_grad_wrt_z = "y_hat * (_focal_ce_g(y, y_hat) - gp)"
+        self.loss_grad_wrt_z = "y_hat * (_focal_ce_g(y, y_hat, z - z_max - log_total) - gp)"
