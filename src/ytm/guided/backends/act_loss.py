@@ -33,27 +33,81 @@ def _elementwise_body(loss_expr: str, grad_expr: str) -> str:
 class ActLoss:
     """Base class for an output activation paired with a loss.
 
-    A subclass sets:
+    A subclass sets the attributes below as class attributes. Mandatory ones have no default.
 
-    - ``activation_name``: ``"softmax"``, ``"sigmoid"`` or ``"identity"``.
-    - ``loss_name``: name of the loss, for identification.
-    - ``src``: the C source of ``compute_loss(y, y_hat, grad, loss)``. Given targets ``y`` and activations ``y_hat``
-      for one sample, it writes the summed loss to ``loss`` and, per class, the negative gradient of the loss with
-      respect to the pre-activation to ``grad``. Either pointer can be NULL, then that output is skipped.
-    - ``decision_threshold``: activated output above which ``predict`` outputs 1, for multi-label and binary models.
-      None makes ``predict`` return the activated outputs. Change it with :meth:`set_decision_threshold`.
-    - ``normalized``: True when the activated outputs of a sample sum to 1, so the targets should too. For example, sigmoid.
+    Attributes
+    ----------
+    activation_name : str, mandatory
+        Name of the activation, for identification.
+
+    activation_expr : str, mandatory
+        C expression of the activation of one output, in terms of its pre-activation ``z`` (``votes / NORM``).
+        When ``normalized`` is True it may also use ``z_max``, the largest ``z`` of the sample.
+
+    loss_name : str, mandatory
+        Name of the loss, for identification.
+
+    src : str, mandatory
+        C source of ``compute_loss(y, y_hat, grad, loss)``. Given targets ``y`` and activations ``y_hat`` for one
+        sample, it writes the summed loss to ``loss`` and, per class, the negative gradient of the loss with respect
+        to the pre-activation to ``grad``. Either pointer can be NULL, then that output is skipped.
+
+    decision_threshold : float or None, default=None
+        Activated output above which ``predict`` outputs 1, for multi-label and binary models. None makes
+        ``predict`` return the activated outputs. Change it with :meth:`set_decision_threshold`.
+
+    normalized : bool, default=False
+        True to divide each activated output by the sum over all outputs, so they sum to 1 (the targets should
+        too). For example, softmax.
     """
 
     activation_name: str
+    activation_expr: str
     loss_name: str
     src: str = ""
     decision_threshold: float | None = None
     normalized: bool = False
 
     def set_decision_threshold(self, value: float | None) -> None:
-        """Set the activated output above which ``predict`` outputs 1. Saved with the model."""
+        """Set the activated output above which ``predict`` outputs 1."""
         self.decision_threshold = value
+
+    def act_src_generator(self) -> str:
+        """Generate the C source of ``compute_act(votes, y_hat)`` from ``activation_expr``.
+
+        For each output, ``z = votes / NORM`` and ``y_hat = activation_expr``. When ``normalized`` is True, ``z_max``
+        (largest ``z`` of the sample) is computed first, and each output is then divided by the sum over all outputs.
+
+        Returns
+        -------
+        str
+            C source, added to the kernel code by the backends.
+        """
+        expr = self.activation_expr
+        if self.normalized:
+            body = f"""    float z_max = -INFINITY;
+    for (int c = 0; c < CLASSES; c++) {{
+        float z = votes[c] / NORM;
+        if (z > z_max)
+            z_max = z;
+    }}
+    float total = 0.0f;
+    for (int c = 0; c < CLASSES; c++) {{
+        float z = votes[c] / NORM;
+        float e = ({expr});
+        y_hat[c] = e;
+        total += e;
+    }}
+    for (int c = 0; c < CLASSES; c++)
+        y_hat[c] /= total;
+"""
+        else:
+            body = f"""    for (int c = 0; c < CLASSES; c++) {{
+        float z = votes[c] / NORM;
+        y_hat[c] = ({expr});
+    }}
+"""
+        return f"INLINE_FN void compute_act(const float* RESTRICT votes, float* RESTRICT y_hat) {{\n{body}}}\n"
 
 
 class SoftmaxCE(ActLoss):
@@ -69,6 +123,7 @@ class SoftmaxCE(ActLoss):
     """
 
     activation_name = "softmax"
+    activation_expr = "expf(z - z_max)"
     loss_name = "ce"
     decision_threshold = 0.5
     normalized = True
@@ -121,6 +176,7 @@ class SigmoidBCE(ActLoss):
     """
 
     activation_name = "sigmoid"
+    activation_expr = "1.0f / (1.0f + expf(-z))"
     loss_name = "bce"
     decision_threshold = 0.5
 
@@ -162,6 +218,7 @@ class MSE(ActLoss):
     """Identity with squared error, for regression."""
 
     activation_name = "identity"
+    activation_expr = "z"
     loss_name = "mse"
     decision_threshold = 0.0
 
@@ -176,6 +233,7 @@ class MAE(ActLoss):
     """Identity with absolute error, for regression."""
 
     activation_name = "identity"
+    activation_expr = "z"
     loss_name = "mae"
     decision_threshold = 0.0
 
@@ -196,6 +254,7 @@ class Huber(ActLoss):
     """
 
     activation_name = "identity"
+    activation_expr = "z"
     loss_name = "huber"
     decision_threshold = 0.0
 
@@ -228,6 +287,7 @@ class ASL(ActLoss):
     """
 
     activation_name = "sigmoid"
+    activation_expr = "1.0f / (1.0f + expf(-z))"
     loss_name = "asl"
     decision_threshold = 0.5
 
@@ -289,6 +349,7 @@ class SCE(ActLoss):
     """
 
     activation_name = "softmax"
+    activation_expr = "expf(z - z_max)"
     loss_name = "sce"
     decision_threshold = 0.5
     normalized = True
@@ -334,6 +395,7 @@ class Tversky(ActLoss):
     """
 
     activation_name = "sigmoid"
+    activation_expr = "1.0f / (1.0f + expf(-z))"
     loss_name = "tversky"
     decision_threshold = 0.5
 
@@ -383,6 +445,7 @@ class FocalBCE(ActLoss):
     """
 
     activation_name = "sigmoid"
+    activation_expr = "1.0f / (1.0f + expf(-z))"
     loss_name = "focal_bce"
     decision_threshold = 0.5
 
@@ -422,6 +485,7 @@ class FocalCE(ActLoss):
     """
 
     activation_name = "softmax"
+    activation_expr = "expf(z - z_max)"
     loss_name = "focal_ce"
     decision_threshold = 0.5
     normalized = True

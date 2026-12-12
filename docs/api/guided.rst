@@ -23,7 +23,6 @@ Configuration
    :toctree: generated
 
    TMConfig
-   ActFn
    DeltaLMethod
 
 Activations and losses

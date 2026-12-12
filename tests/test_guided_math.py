@@ -45,6 +45,37 @@ def test_model_score_applies_the_activation(device):
     assert np.allclose(tm.score(X, force_repack=True), [scipy_special.softmax(Z)], atol=1e-6)
 
 
+def test_custom_activation(device):
+    """`activation_expr` defines the activation."""
+
+    class Tanh(SigmoidBCE):
+        activation_name = "tanh"
+        activation_expr = "tanhf(z)"
+
+    tm = guided("multi", device, n_classes=C, act_loss=Tanh())
+    set_clauses(tm, {})
+    w = np.zeros((C, 4), dtype=np.float32)
+    w[:, 0] = Z * 2.0
+    set_weights(tm, w)
+    assert np.allclose(tm.score(np.zeros((1, 4), dtype=int), force_repack=True), [np.tanh(Z)], atol=1e-6)
+
+
+def test_custom_normalized_activation(device):
+    """With `normalized`, each output is divided by the sum over all outputs; `z_max` is available."""
+
+    class Square(SigmoidBCE):
+        activation_name = "square"
+        activation_expr = "z * z + 0.0f * z_max"
+        normalized = True
+
+    tm = guided("multi", device, n_classes=C, act_loss=Square())
+    set_clauses(tm, {})
+    w = np.zeros((C, 4), dtype=np.float32)
+    w[:, 0] = Z * 2.0
+    set_weights(tm, w)
+    assert np.allclose(tm.score(np.zeros((1, 4), dtype=int), force_repack=True), [Z**2 / (Z**2).sum()], atol=1e-6)
+
+
 def _t(a):
     return torch.tensor(np.asarray(a), dtype=torch.float64)
 

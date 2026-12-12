@@ -15,12 +15,6 @@ class DeltaLMethod(IntEnum):
     FIRST_ORDER = 1
 
 
-class ActFn(IntEnum):
-    SOFTMAX = 0
-    SIGMOID = 1
-    IDENTITY = 2
-
-
 @dataclass(kw_only=True)
 class TMConfig(BaseTMConfig):
     """Settings for the guided TM models. Also takes every parameter of :class:`~ytm._core.config.BaseTMConfig`.
@@ -47,8 +41,7 @@ class TMConfig(BaseTMConfig):
     """
 
     act_loss: ActLoss = field(default_factory=SoftmaxCE)
-    """Output activation and loss. Its ``activation_name`` must be ``"softmax"``, ``"sigmoid"`` or
-    ``"identity"``. Default ``SoftmaxCE()``."""
+    """Output activation and loss. Default ``SoftmaxCE()``."""
 
     delta_l_method: Literal["exact", "first-order"] = "exact"
     """How ``delta_L``, the change in loss when a clause output flips, is computed.
@@ -81,12 +74,8 @@ class TMConfig(BaseTMConfig):
                 f"weight_init must be 'random', 'random:N', or a positive number, got {self.weight_init!r}"
             )
 
-        for name in ("activation_name", "loss_name"):
+        for name in ("activation_name", "activation_expr", "loss_name"):
             assert getattr(self.act_loss, name, None), f"act_loss must set {name}"
-        assert self.act_loss.activation_name.upper() in ActFn.__members__, (
-            f"act_loss.activation_name must be one of {[m.lower() for m in ActFn.__members__]}, "
-            f"got {self.act_loss.activation_name!r}"
-        )
         for name in ("weights", "pos_weights", "neg_weights"):
             w = getattr(self.act_loss, name, None)
             assert w is None or len(w) == self.n_classes, (
@@ -99,7 +88,6 @@ class TMConfig(BaseTMConfig):
             warnings.warn(f"`fb_signal` is deprecated and will be removed in a future release; {removed} continuing with `delta_l`", FutureWarning, stacklevel=2)
             self.fb_signal = None
 
-        self._act_fn = ActFn[self.act_loss.activation_name.upper()]
         self._delta_l_method = DeltaLMethod[self.delta_l_method.upper().replace("-", "_")]
 
     def prepare_Y(self, Y: np.ndarray) -> np.ndarray:
@@ -119,10 +107,8 @@ class TMConfig(BaseTMConfig):
         super()._build_header()
         self._header += f"""
 {enum_to_header("DELTA_L_METHOD", DeltaLMethod)}
-{enum_to_header("ACT", ActFn)}
 
 #define DELTA_L_METHOD {self._delta_l_method.value}
-#define ACT_FN {self._act_fn.value}
 """
 
 
