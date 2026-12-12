@@ -1,4 +1,4 @@
-from typing import ClassVar, Unpack
+from typing import Unpack
 
 import numpy as np
 
@@ -8,17 +8,6 @@ from .config import T_Config
 
 
 class Classifier(BaseTM):
-    _DECISION_THRESHOLDS: ClassVar[dict[str, float]] = {"sigmoid": 0.5, "identity": 0.0, "softmax": 0.5}
-
-    @property
-    def decision_threshold(self) -> float | None:
-        """Activated output above which ``predict`` outputs 1, for multi-label and binary models. Default depends on the activation: 0.5 for sigmoid and softmax, 0.0 for identity."""
-        return getattr(self, "_decision_threshold", self._DECISION_THRESHOLDS.get(self.config.act_loss.act))
-
-    @decision_threshold.setter
-    def decision_threshold(self, value: float) -> None:
-        self._decision_threshold = value
-
     def fit(
         self,
         X: np.ndarray,
@@ -143,7 +132,7 @@ class MultiOutputTM(Classifier):
         opt.setdefault("act_loss", SigmoidBCE())
         super().__init__(n_clauses, s, dim, n_classes, **opt)
 
-    def predict(self, X: np.ndarray, force_repack: bool = False):
+    def predict(self, X: np.ndarray, force_repack: bool = False, decision_threshold: float | None = None):
         """Predict the labels of each sample: 1 where the activated output is above ``decision_threshold``.
 
         Parameters
@@ -153,6 +142,9 @@ class MultiOutputTM(Classifier):
 
         force_repack : bool, default=False
             Repack every clause first, not only the changed ones.
+
+        decision_threshold : float, default=None
+            Threshold for the prediction decision. Optional. If None, then ``act_loss.decision_threshold`` is used.
 
         Returns
         -------
@@ -164,7 +156,7 @@ class MultiOutputTM(Classifier):
             Activated output of each label.
         """
         class_sums = self.score(X, force_repack=force_repack)
-        threshold = self.decision_threshold
+        threshold = self.config.act_loss.decision_threshold if decision_threshold is None else decision_threshold
         preds = class_sums if threshold is None else (class_sums > threshold).astype(np.uint32)
         return preds, class_sums
 
@@ -196,7 +188,7 @@ class BinaryTM(Classifier):
         opt.setdefault("coalesced", False)
         super().__init__(n_clauses, s, dim, 1, **opt)
 
-    def predict(self, X: np.ndarray, force_repack: bool = False):
+    def predict(self, X: np.ndarray, force_repack: bool = False, decision_threshold: float | None = None):
         """Predict each sample: 1 where the activated output is above ``decision_threshold``, else 0.
 
         Parameters
@@ -206,6 +198,9 @@ class BinaryTM(Classifier):
 
         force_repack : bool, default=False
             Repack every clause first, not only the changed ones.
+
+        decision_threshold : float, default=None
+            Threshold for the prediction decision. Optional. If None, then ``act_loss.decision_threshold`` is used.
 
         Returns
         -------
@@ -217,6 +212,6 @@ class BinaryTM(Classifier):
             Activated output.
         """
         class_sums = self.score(X, force_repack=force_repack)
-        threshold = self.decision_threshold
+        threshold = self.config.act_loss.decision_threshold if decision_threshold is None else decision_threshold
         preds = class_sums[:, 0] if threshold is None else (class_sums[:, 0] > threshold).astype(np.uint32)
         return preds, class_sums

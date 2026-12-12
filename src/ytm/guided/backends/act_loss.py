@@ -33,15 +33,27 @@ def _elementwise_body(loss_expr: str, grad_expr: str) -> str:
 class ActLoss:
     """Base class for an output activation paired with a loss.
 
-    A subclass sets ``act`` (``"softmax"``, ``"sigmoid"`` or ``"identity"``) and ``src``, the C
-    source of ``compute_loss(y, y_hat, grad, loss)``. Given targets ``y`` and activations
-    ``y_hat`` for one sample, it writes the summed loss to ``loss`` and, per class, the negative
-    gradient of the loss with respect to the pre-activation to ``grad``. Either pointer can be
-    NULL, then that output is skipped.
+    A subclass sets:
+
+    - ``activation_name``: ``"softmax"``, ``"sigmoid"`` or ``"identity"``.
+    - ``loss_name``: name of the loss, for identification.
+    - ``src``: the C source of ``compute_loss(y, y_hat, grad, loss)``. Given targets ``y`` and activations ``y_hat``
+      for one sample, it writes the summed loss to ``loss`` and, per class, the negative gradient of the loss with
+      respect to the pre-activation to ``grad``. Either pointer can be NULL, then that output is skipped.
+    - ``decision_threshold``: activated output above which ``predict`` outputs 1, for multi-label and binary models.
+      None makes ``predict`` return the activated outputs. Change it with :meth:`set_decision_threshold`.
+    - ``normalized``: True when the activated outputs of a sample sum to 1, so the targets should too. For example, sigmoid.
     """
 
-    act: str
+    activation_name: str
+    loss_name: str
     src: str = ""
+    decision_threshold: float | None = None
+    normalized: bool = False
+
+    def set_decision_threshold(self, value: float | None) -> None:
+        """Set the activated output above which ``predict`` outputs 1. Saved with the model."""
+        self.decision_threshold = value
 
 
 class SoftmaxCE(ActLoss):
@@ -56,7 +68,10 @@ class SoftmaxCE(ActLoss):
         Per-class weights, one per class. None weights every class by 1.
     """
 
-    act = "softmax"
+    activation_name = "softmax"
+    loss_name = "ce"
+    decision_threshold = 0.5
+    normalized = True
 
     def __init__(self, eps: float = 1e-7, weights: list[float] | np.ndarray | None = None):
         assert eps > 0, f"eps must be > 0, got {eps}"
@@ -105,7 +120,9 @@ class SigmoidBCE(ActLoss):
         Per-class weights of the negative term, one per class. None weights it by 1.
     """
 
-    act = "sigmoid"
+    activation_name = "sigmoid"
+    loss_name = "bce"
+    decision_threshold = 0.5
 
     def __init__(
         self,
@@ -144,7 +161,9 @@ static const float _neg_weights[CLASSES] = {{{_c_array(neg_weights)}}};
 class MSE(ActLoss):
     """Identity with squared error, for regression."""
 
-    act = "identity"
+    activation_name = "identity"
+    loss_name = "mse"
+    decision_threshold = 0.0
 
     def __init__(self):
         self.src = _elementwise_body(
@@ -156,7 +175,9 @@ class MSE(ActLoss):
 class MAE(ActLoss):
     """Identity with absolute error, for regression."""
 
-    act = "identity"
+    activation_name = "identity"
+    loss_name = "mae"
+    decision_threshold = 0.0
 
     def __init__(self):
         self.src = _elementwise_body(
@@ -174,7 +195,9 @@ class Huber(ActLoss):
         Error size where the loss switches from squared to absolute, must be > 0.
     """
 
-    act = "identity"
+    activation_name = "identity"
+    loss_name = "huber"
+    decision_threshold = 0.0
 
     def __init__(self, delta: float = 1.0):
         assert delta > 0, f"delta must be > 0, got {delta}"
@@ -204,7 +227,9 @@ class ASL(ActLoss):
         Clamps probabilities to ``[eps, 1 - eps]``, must be > 0.
     """
 
-    act = "sigmoid"
+    activation_name = "sigmoid"
+    loss_name = "asl"
+    decision_threshold = 0.5
 
     def __init__(self, gamma_pos: float = 0.0, gamma_neg: float = 4.0, clip: float = 0.05, eps: float = 1e-7):
         assert gamma_pos >= 0 and gamma_neg >= 0, f"gamma_pos and gamma_neg must be >= 0, got {gamma_pos} and {gamma_neg}"
@@ -263,7 +288,10 @@ class SCE(ActLoss):
         Added to the predictions inside the cross-entropy log, must be > 0.
     """
 
-    act = "softmax"
+    activation_name = "softmax"
+    loss_name = "sce"
+    decision_threshold = 0.5
+    normalized = True
 
     def __init__(self, alpha: float = 1.0, beta: float = 1.0, eps: float = 1e-4, eps_hat: float = 1e-7):
         assert alpha >= 0 and beta >= 0, f"alpha and beta must be >= 0, got {alpha} and {beta}"
@@ -305,7 +333,9 @@ class Tversky(ActLoss):
         Added to the numerator and denominator, must be > 0.
     """
 
-    act = "sigmoid"
+    activation_name = "sigmoid"
+    loss_name = "tversky"
+    decision_threshold = 0.5
 
     def __init__(self, alpha: float = 0.5, beta: float = 0.5, eps: float = 1e-7):
         assert alpha >= 0 and beta >= 0, f"alpha and beta must be >= 0, got {alpha} and {beta}"
@@ -352,7 +382,9 @@ class FocalBCE(ActLoss):
         Added inside the logs, must be > 0.
     """
 
-    act = "sigmoid"
+    activation_name = "sigmoid"
+    loss_name = "focal_bce"
+    decision_threshold = 0.5
 
     def __init__(self, alpha: float = 0.25, gamma: float = 2.0, eps: float = 1e-7):
         assert 0 <= alpha <= 1, f"alpha must be in [0, 1], got {alpha}"
@@ -389,7 +421,10 @@ class FocalCE(ActLoss):
         Added inside the log and floors ``1 - p``, must be > 0.
     """
 
-    act = "softmax"
+    activation_name = "softmax"
+    loss_name = "focal_ce"
+    decision_threshold = 0.5
+    normalized = True
 
     def __init__(self, alpha: float = 1.0, gamma: float = 2.0, eps: float = 1e-7):
         assert alpha >= 0, f"alpha must be >= 0, got {alpha}"

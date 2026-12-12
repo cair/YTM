@@ -47,7 +47,7 @@ class TMConfig(BaseTMConfig):
     """
 
     act_loss: ActLoss = field(default_factory=SoftmaxCE)
-    """Output activation and loss. Its activation must be ``"softmax"``, ``"sigmoid"`` or
+    """Output activation and loss. Its ``activation_name`` must be ``"softmax"``, ``"sigmoid"`` or
     ``"identity"``. Default ``SoftmaxCE()``."""
 
     delta_l_method: Literal["exact", "first-order"] = "exact"
@@ -81,8 +81,11 @@ class TMConfig(BaseTMConfig):
                 f"weight_init must be 'random', 'random:N', or a positive number, got {self.weight_init!r}"
             )
 
-        assert self.act_loss.act.upper() in ActFn.__members__, (
-            f"act_loss.act must be one of {[m.lower() for m in ActFn.__members__]}, got {self.act_loss.act!r}"
+        for name in ("activation_name", "loss_name"):
+            assert getattr(self.act_loss, name, None), f"act_loss must set {name}"
+        assert self.act_loss.activation_name.upper() in ActFn.__members__, (
+            f"act_loss.activation_name must be one of {[m.lower() for m in ActFn.__members__]}, "
+            f"got {self.act_loss.activation_name!r}"
         )
         for name in ("weights", "pos_weights", "neg_weights"):
             w = getattr(self.act_loss, name, None)
@@ -96,7 +99,7 @@ class TMConfig(BaseTMConfig):
             warnings.warn(f"`fb_signal` is deprecated and will be removed in a future release; {removed} continuing with `delta_l`", FutureWarning, stacklevel=2)
             self.fb_signal = None
 
-        self._act_fn = ActFn[self.act_loss.act.upper()]
+        self._act_fn = ActFn[self.act_loss.activation_name.upper()]
         self._delta_l_method = DeltaLMethod[self.delta_l_method.upper().replace("-", "_")]
 
     def prepare_Y(self, Y: np.ndarray) -> np.ndarray:
@@ -107,8 +110,8 @@ class TMConfig(BaseTMConfig):
         if (Y.ndim == 2 and Y.shape[1] == n_classes) or n_classes == 1:
             Y = Y.reshape(-1, n_classes)
             assert np.all((Y >= 0) & (Y <= 1)), "Targets must be in [0, 1]."
-            if self.act_loss.act == "softmax" and not np.allclose(Y.sum(axis=1), 1.0, atol=1e-4):
-                warnings.warn("Targets do not sum to 1 per sample, but the activation is softmax.", UserWarning, stacklevel=2)
+            if self.act_loss.normalized and not np.allclose(Y.sum(axis=1), 1.0, atol=1e-4):
+                warnings.warn("Targets do not sum to 1 per sample, but the activated outputs do.", UserWarning, stacklevel=2)
             return Y
         return super().prepare_Y(Y)
 
