@@ -365,7 +365,7 @@ class SigmoidBCE(ActLoss):
             )
 
         if self.pos_weights is None and self.neg_weights is None:
-            self.loss_sum_c = {"bce": "y * softplusf(-z) + (1.0f - y) * softplusf(z)"}
+            self.loss_sum_c = {"bce": "softplusf(z) - y * z"}
             self.loss_expr = "bce"
             self.loss_grad_wrt_z = "y_hat - y"
         else:
@@ -377,7 +377,7 @@ static const float _pos_weights[CLASSES] = {{{_c_array(pos_weights)}}};
 static const float _neg_weights[CLASSES] = {{{_c_array(neg_weights)}}};
 """
             self.loss_sum_c = {
-                "bce": "_pos_weights[c] * y * softplusf(-z) + _neg_weights[c] * (1.0f - y) * softplusf(z)",
+                "bce": "(_pos_weights[c] * y + _neg_weights[c] * (1.0f - y)) * softplusf(z) - _pos_weights[c] * y * z",
             }
             self.loss_expr = "bce"
             self.loss_grad_wrt_z = "_neg_weights[c] * (1.0f - y) * y_hat - _pos_weights[c] * y * (1.0f - y_hat)"
@@ -612,17 +612,24 @@ class FocalBCE(ActLoss):
 
         a, g = _c_float(alpha), _c_float(gamma)
 
-        self.loss_sum_c = {
-            "focal": (
-                rf"y * {a} * powf(1.0f - y_hat, {g}) * softplusf(-z) "
-                rf"+ (1.0f - y) * (1.0f - {a}) * powf(y_hat, {g}) * softplusf(z)"
-            ),
-        }
+        self.preamble = rf"""
+INLINE_FN float _focal_bce(float y, float y_hat, float z) {{
+    float sp = softplusf(z);
+
+    return y * {a} * powf(1.0f - y_hat, {g}) * (sp - z) + (1.0f - y) * (1.0f - {a}) * powf(y_hat, {g}) * sp;
+}}
+
+INLINE_FN float _focal_bce_grad(float y, float y_hat, float z) {{
+    float sp = softplusf(z);
+
+    float grad_pos = powf(1.0f - y_hat, {g} + 1.0f) + {g} * powf(1.0f - y_hat, {g}) * y_hat * (sp - z);
+    float grad_neg = {g} * powf(y_hat, {g}) * (1.0f - y_hat) * sp + powf(y_hat, {g} + 1.0f);
+    return -(y * {a} * grad_pos - (1.0f - y) * (1.0f - {a}) * grad_neg);
+}}
+"""
+        self.loss_sum_c = {"focal": "_focal_bce(y, y_hat, z)"}
         self.loss_expr = "focal"
-        self.loss_grad_wrt_z = (
-            rf"-(y * {a} * (powf(1.0f - y_hat, {g} + 1.0f) + {g} * powf(1.0f - y_hat, {g}) * y_hat * softplusf(-z)) "
-            rf"- (1.0f - y) * (1.0f - {a}) * ({g} * powf(y_hat, {g}) * (1.0f - y_hat) * softplusf(z) + powf(y_hat, {g} + 1.0f)))"
-        )
+        self.loss_grad_wrt_z = "_focal_bce_grad(y, y_hat, z)"
 
 
 class FocalCE(ActLoss):
