@@ -50,19 +50,19 @@ def _guided_update(device, weights, output, grad, **kw):
 W = [[1, 1, -1, 4], [1, 1, -1, -4]]
 
 
-def test_guided_weight_update_is_lr_times_grad_on_firing_clauses_only(device):
-    """Clause 1 does not fire and must be untouched; the others move by lr*grad = [+1.0, -0.5] per class."""
-    out = _guided_update(device, W, [1, 0, 1, 1], [2.0, -1.0])
+def test_guided_weight_update_is_minus_lr_times_grad_on_firing_clauses_only(device):
+    """Clause 1 does not fire and must be untouched; the others move by -lr*grad = [+1.0, -0.5] per class."""
+    out = _guided_update(device, W, [1, 0, 1, 1], [-2.0, 1.0])
     assert np.allclose(out, [[2, 1, 0, 5], [0.5, 1, -1.5, -4.5]])
 
 
 def test_guided_weight_update_keeps_polarity_when_change_is_off(device):
     """allow_polarity_change=False clamps a weight that would cross zero to +-0.0001 instead of flipping it."""
-    out = _guided_update(device, W, [1, 0, 1, 1], [2.0, -1.0], allow_polarity_change=False)
+    out = _guided_update(device, W, [1, 0, 1, 1], [-2.0, 1.0], allow_polarity_change=False)
     assert np.allclose(out, [[2, 1, -0.0001, 5], [0.5, 1, -1.5, -4.5]], atol=1e-7)
 
 
 def test_guided_weight_update_clips_at_max_weight(device):
-    """A huge lr*grad must land exactly on +-max_weight, not overflow or wrap."""
-    out = _guided_update(device, W, [1, 1, 1, 1], [1e9, -1e9], max_weight=10.0)
+    """A huge -lr*grad must land exactly on +-max_weight, not overflow or wrap."""
+    out = _guided_update(device, W, [1, 1, 1, 1], [-1e9, 1e9], max_weight=10.0)
     assert np.allclose(out, [[10, 10, 10, 10], [-10, -10, -10, -10]])

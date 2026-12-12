@@ -63,7 +63,7 @@ void first_order_loss_neg_ck(const float* restrict loss, const float* restrict g
         float s = 0.0f;
         ull class_id;
         LOOP_CLASS_ID(class_id, clause) { s += grad[class_id] * clause_weights[weight_offset(class_id, clause)]; }
-        loss_neg_ck[clause] = *loss + (clause_output[clause] ? s : -s) / NORM;
+        loss_neg_ck[clause] = *loss - (clause_output[clause] ? s : -s) / NORM;
     }
 }
 
@@ -117,7 +117,7 @@ void update_weights(const float* restrict grad, const float lr, const int8_t* re
         ull class_id;
         LOOP_CLASS_ID(class_id, clause) {
             ull idx = weight_offset(class_id, clause);
-            float new_w = clause_weights[idx] + lr * grad[class_id];
+            float new_w = clause_weights[idx] - lr * grad[class_id];
             if (ALLOW_POLARITY_CHANGE)
                 clause_weights[idx] = clip(new_w, -MAX_WEIGHT, MAX_WEIGHT);
             else

@@ -14,7 +14,7 @@ class GuidedFitBuffers(FitBuffers):
     Attributes
     ----------
     grad : array of shape (n_classes,)
-        Loss gradient w.r.t. the votes for the current sample.
+        Loss gradient ``dL/dz`` w.r.t. the normalized votes ``z = votes / NORM`` for the current sample.
 
     y_hat : array of shape (n_classes,)
         Activated votes for the current sample.
@@ -34,7 +34,7 @@ class GuidedFitBuffers(FitBuffers):
         Loss if each clause's output were flipped (exact, or its first-order estimate).
     """
 
-    grad: Any = field(init=False)  # (n_classes,) loss gradient w.r.t. votes for the current sample
+    grad: Any = field(init=False)  # (n_classes,) dL/dz for the current sample
     y_hat: Any = field(init=False)  # (n_classes,) activated votes for the current sample
     loss: Any = field(init=False)  # (1,) loss for the current sample
     lr: float = field(init=False, default=0.0)  # resolved once per epoch: the call's override, or config.lr

@@ -204,7 +204,7 @@ def activation(tm, votes) -> np.ndarray:
 
 
 def loss_and_grad(tm, y_hat, y) -> tuple[float, np.ndarray]:
-    """`compute_loss` through the compiled kernel. Returns (loss, grad) with grad = -dL/dz."""
+    """`compute_loss` through the compiled kernel. Returns (loss, grad) with grad = dL/dz."""
     y_hat = np.asarray(y_hat, dtype=np.float32, order="C")
     y = np.asarray(y, dtype=np.float32, order="C")
     grad, loss = np.zeros_like(y_hat), np.zeros(1, dtype=np.float32)

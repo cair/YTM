@@ -25,7 +25,7 @@ class TMConfig(BaseTMConfig):
     """
 
     lr: float = 1.0
-    """Learning rate of the clause weights: ``w += lr * grad``. ``fit`` can override it per call."""
+    """Learning rate of the clause weights: ``w -= lr * grad``. ``fit`` can override it per call."""
 
     lambda_: float = 1.0
     """Feedback rate. A clause gets feedback with probability ``1 - exp(-lambda_ * |delta_L|)``, ``delta_L`` the
@@ -49,8 +49,8 @@ class TMConfig(BaseTMConfig):
     - ``"exact"``: the loss is recomputed with the clause's weights added to or removed from every class vote. Costs
       ``total_clauses * n_classes`` work per sample.
     - ``"first-order"``: first-order Taylor estimate of ``delta_L``,
-      ``delta_L_j ~ -s_j * sum_c grad_c * w_cj / NORM``, with ``s_j = +1`` if clause ``j`` fires, else ``-1``,
-      ``grad = -dL/dz`` and ``z = votes / NORM``. One product of the gradient and the weights per sample. Close to
+      ``delta_L_j ~ s_j * sum_c grad_c * w_cj / NORM``, with ``s_j = +1`` if clause ``j`` fires, else ``-1``,
+      ``grad = dL/dz`` and ``z = votes / NORM``. One product of the gradient and the weights per sample. Close to
       exact while one clause changes ``votes / NORM`` by much less than 1. The Taylor remainder grows as a single
       clause weight approaches ``NORM`` (``n_clauses / 2``, or ``n_clauses`` without negative clauses). Then use
       ``"exact"``.
@@ -74,7 +74,7 @@ class TMConfig(BaseTMConfig):
                 f"weight_init must be 'random', 'random:N', or a positive number, got {self.weight_init!r}"
             )
 
-        for name in ("activation_name", "activation_expr", "loss_name"):
+        for name in ("activation_name", "activation_expr", "loss_name", "loss_sum_c", "loss_expr", "loss_grad_wrt_z"):
             assert getattr(self.act_loss, name, None), f"act_loss must set {name}"
         for name in ("weights", "pos_weights", "neg_weights"):
             w = getattr(self.act_loss, name, None)

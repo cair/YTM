@@ -54,7 +54,7 @@ def test_invalid_s_or_n_clauses_raises(kw):
 
 @pytest.mark.parametrize("lr", [0.0, 1e-30, 1e30])
 def test_extreme_guided_learning_rate_keeps_weights_finite_and_clipped(device, lr):
-    """lr=1e30 pushes `w + lr*grad` far past max_weight; it must clip, not overflow to inf/NaN."""
+    """lr=1e30 pushes `w - lr*grad` far past max_weight; it must clip, not overflow to inf/NaN."""
     # max_weight=10 (default 2^30 is unreachable in two 30-sample epochs) so that lr=1e30 must saturate at the bound.
     tm = guided("multi", device, n_classes=2, lr=lr, n_states=NS, max_weight=10.0)
     X, Y = _xy()

@@ -15,7 +15,7 @@ class CPUDevice(CoreCPUDevice[GuidedFitBuffers, TMConfig]):
         here = pathlib.Path(__file__).parent
         sections["act.h"] = (here / "act.h").read_text()
         sections["act"] = self.config.act_loss.act_src_generator()
-        sections["loss"] = self.config.act_loss.src
+        sections["loss"] = self.config.act_loss.loss_src_generator()
         sections["update.c"] = (here / "update.c").read_text()
         return sections
 

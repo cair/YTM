@@ -165,7 +165,7 @@ def _focal_bce_ref(z, y):
 
 @pytest.mark.parametrize("case", CASES, ids=[c[0] for c in CASES])
 def test_loss_value_and_gradient_match_reference(device, case):
-    """Loss equals the reference loss; grad equals -dL/dz by autograd. Library-backed cases are marked in CASES; the rest
+    """Loss equals the reference loss; grad equals dL/dz by autograd. Library-backed cases are marked in CASES; the rest
     only prove the hand-derived gradient is consistent with the loss as written, not that the loss matches its paper."""
     _name, loss, act, y, ref, _lib = case
     ref = ref or _focal_bce_ref
@@ -179,7 +179,7 @@ def test_loss_value_and_gradient_match_reference(device, case):
     got_loss, got_grad = loss_and_grad(tm, y_hat, y)
 
     assert got_loss == pytest.approx(float(ref_loss.detach()), rel=2e-4, abs=1e-5)
-    assert np.allclose(got_grad, -ref_grad.numpy(), rtol=2e-3, atol=2e-5)
+    assert np.allclose(got_grad, ref_grad.numpy(), rtol=2e-3, atol=2e-5)
 
 
 def test_huber_loss_matches_scipy():
@@ -191,11 +191,11 @@ def test_huber_loss_matches_scipy():
 
 def test_saturated_bce_loss_is_bounded_by_eps_and_the_gradient_is_still_exact(device):
     """Torch's logits BCE grows linearly in |z|; ours takes log(y_hat + eps), so it caps at -log(eps) per class.
-    The gradient y - y_hat never touches the log and stays exact."""
+    The gradient y_hat - y never touches the log and stays exact."""
     tm = guided("multi", device, n_classes=2, act_loss=SigmoidBCE())
     loss, grad = loss_and_grad(tm, [0.0, 1.0], [1.0, 0.0])
     assert loss == pytest.approx(2 * -np.log(1e-7), rel=1e-3)
-    assert np.array_equal(grad, [1.0, -1.0])
+    assert np.array_equal(grad, [-1.0, 1.0])
 
 
 # FocalCE with gamma < 1 (including 0) has the exponent gamma - 1 < 0 on (1 - p); at a saturated p = 1 that is powf(0, negative) = inf,
