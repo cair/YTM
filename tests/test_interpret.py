@@ -12,7 +12,7 @@ def test_wic_sums_signed_feature_contributions_by_polarity(device):
     """c0: x0 AND NOT x1 (w=+3), c1: x0 (w=+2), c2: x2 (w=-2). Positive polarity -> [5,-3,0,0]; negative -> [0,0,2,0]."""
     tm = _tm(device)
     set_clauses(tm, {0: [0, 5], 1: [0], 2: [2]})
-    set_weights(tm, [[3, 2, -2, 0], [0, 0, 0, 0]])
+    set_weights(tm, [[3, 0], [2, 0], [-2, 0], [0, 0]])
     assert np.array_equal(tm.wic(0, +1, force_repack=True).ravel(), [5, -3, 0, 0])
     assert np.array_equal(tm.wic(0, -1, force_repack=True).ravel(), [0, 0, 2, 0])
 
@@ -21,7 +21,7 @@ def test_wic_ignores_contradictory_clauses(device):
     """`has_contra` clauses have no meaningful bounds and must contribute nothing."""
     tm = _tm(device)
     set_clauses(tm, {0: [0, 4], 1: [1]})
-    set_weights(tm, [[3, 2, 0, 0], [0, 0, 0, 0]])
+    set_weights(tm, [[3, 0], [2, 0], [0, 0], [0, 0]])
     assert np.array_equal(tm.wic(0, +1, force_repack=True).ravel(), [0, 2, 0, 0])
 
 
@@ -29,7 +29,7 @@ def test_wac_counts_only_clauses_that_fire_on_the_sample(device):
     """Same clauses as above: X=[1,0,0,0] fires c0 and c1, X=[0,...] fires neither."""
     tm = _tm(device)
     set_clauses(tm, {0: [0, 5], 1: [0], 2: [2]})
-    set_weights(tm, [[3, 2, -2, 0], [0, 0, 0, 0]])
+    set_weights(tm, [[3, 0], [2, 0], [-2, 0], [0, 0]])
     X = np.array([[1, 0, 0, 0], [0, 0, 0, 0]])
     out = tm.wac(X, np.array([0, 0]), +1, force_repack=True).reshape(2, 4)
     assert np.array_equal(out, [[5, -3, 0, 0], [0, 0, 0, 0]])
@@ -43,7 +43,7 @@ def test_wic_puts_a_patch_feature_at_its_image_pixel_when_patch_is_smaller_than_
     """Patch feature 8 is window pixel (1,0) = image flat index 10; `wic` wrote it at the raw index 8."""
     tm = _small_patch_tm(device)
     set_clauses(tm, {0: [8]})
-    set_weights(tm, [[2, 0]])
+    set_weights(tm, [[2], [0]])
     out = tm.wic(0, +1, force_repack=True).reshape(10, 10)
     expected = np.zeros((10, 10), dtype=np.float32)
     expected[1, 0] = 2
@@ -54,7 +54,7 @@ def test_wac_puts_a_patch_feature_at_its_image_pixel_when_patch_is_smaller_than_
     """Same geometry as the wic test; wac must also place patch feature 8 at image pixel (1,0)."""
     tm = _small_patch_tm(device)
     set_clauses(tm, {0: [8]})
-    set_weights(tm, [[2, 0]])
+    set_weights(tm, [[2], [0]])
     X = np.zeros((1, 10, 10, 1), dtype=np.uint8)
     X[0, 1, 0, 0] = 1
     out = tm.wac(X, np.array([0]), +1, force_repack=True).reshape(10, 10)

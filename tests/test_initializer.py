@@ -59,7 +59,7 @@ def test_sample_ta_init_with_y_seeds_positive_clauses_from_their_class(device):
     included = _states(tm) >= inc
     for clause in range(cfg._total_clauses):
         c, k = divmod(clause, cfg._n_clauses)
-        sample = c if weights[c, k] > 0 else 1 - c
+        sample = c if weights[k, c] > 0 else 1 - c
         assert np.array_equal(included[clause], lits[sample])
 
 

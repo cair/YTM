@@ -143,7 +143,7 @@ class BaseTM:
 
         self.n_banks = 1 if coalesced else n_classes
         self.states = np.empty((self.n_banks, n_clauses, self.n_literals), dtype=np.uint32)
-        self.weights = np.empty((n_classes, n_clauses), dtype=np.float32)
+        self.weights = np.empty((n_clauses, n_classes), dtype=np.float32)
         self._reset_states(ta_init)
         self._reset_weights()
 
@@ -159,7 +159,7 @@ class BaseTM:
         if self.negative_clauses:
             pol[self.n_clauses // 2 :] = -1.0
         for c in range(self.n_classes):
-            self.weights[c] = self.rng.permutation(pol) if self.coalesced else pol
+            self.weights[:, c] = self.rng.permutation(pol) if self.coalesced else pol
 
     def _bank(self, class_id: int) -> int:
         """Helper to get clause bank id."""
@@ -199,7 +199,7 @@ class BaseTM:
         """Weighted vote of the active clauses per class. ``clause_outputs`` has shape (N, n_banks, n_clauses)."""
         cs = np.empty((clause_outputs.shape[0], self.n_classes), dtype=np.float32)
         for c in range(self.n_classes):
-            cs[:, c] = clause_outputs[:, self._bank(c)].astype(np.float32) @ self.weights[c]
+            cs[:, c] = clause_outputs[:, self._bank(c)].astype(np.float32) @ self.weights[:, c]
         return np.clip(cs, self.T_min, self.T_max) if clip else cs
 
     def t1a(self, bank: int, clause_filter: np.ndarray, X: np.ndarray) -> None:
@@ -261,7 +261,7 @@ class BaseTM:
             Probability of selecting each clause for feedback.
         """
         bank = self._bank(class_id)
-        weights = self.weights[class_id]
+        weights = self.weights[:, class_id]
         sign = np.where(weights >= 0, 1.0, -1.0).astype(np.float32)
 
         selected = (self.rng.random(self.n_clauses) < prob) & ~dropped

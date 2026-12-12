@@ -77,7 +77,7 @@
 INLINE_FN float clip(float val, float lo, float hi) { return (val < lo) ? lo : ((val > hi) ? hi : val); }
 
 INLINE_FN ull weight_offset(ull class_id, ull global_clause_id) {
-    return class_id * (ull)CLAUSES_PER_CLASS + global_clause_id % (ull)CLAUSES_PER_CLASS;
+    return (global_clause_id % (ull)CLAUSES_PER_CLASS) * (ull)CLASSES + class_id;
 }
 
 INLINE_FN ull fbtype_offset(ull class_id, ull global_clause_id) {

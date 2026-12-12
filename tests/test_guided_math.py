@@ -38,8 +38,8 @@ def test_model_score_applies_the_activation(device):
     """`score` returns y_hat."""
     tm = guided("multi", device, n_classes=C, act_loss=SoftmaxCE())
     set_clauses(tm, {})  # all clauses empty, fire everywhere
-    w = np.zeros((C, 4), dtype=np.float32)
-    w[:, 0] = Z * 2.0
+    w = np.zeros((4, C), dtype=np.float32)
+    w[0, :] = Z * 2.0
     set_weights(tm, w)
     X = np.zeros((1, 4), dtype=int)
     assert np.allclose(tm.score(X, force_repack=True), [scipy_special.softmax(Z)], atol=1e-6)
@@ -54,8 +54,8 @@ def test_custom_activation(device):
 
     tm = guided("multi", device, n_classes=C, act_loss=Tanh())
     set_clauses(tm, {})
-    w = np.zeros((C, 4), dtype=np.float32)
-    w[:, 0] = Z * 2.0
+    w = np.zeros((4, C), dtype=np.float32)
+    w[0, :] = Z * 2.0
     set_weights(tm, w)
     assert np.allclose(tm.score(np.zeros((1, 4), dtype=int), force_repack=True), [np.tanh(Z)], atol=1e-6)
 
@@ -70,8 +70,8 @@ def test_custom_normalized_activation(device):
 
     tm = guided("multi", device, n_classes=C, act_loss=Square())
     set_clauses(tm, {})
-    w = np.zeros((C, 4), dtype=np.float32)
-    w[:, 0] = Z * 2.0
+    w = np.zeros((4, C), dtype=np.float32)
+    w[0, :] = Z * 2.0
     set_weights(tm, w)
     assert np.allclose(tm.score(np.zeros((1, 4), dtype=int), force_repack=True), [Z**2 / (Z**2).sum()], atol=1e-6)
 

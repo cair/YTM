@@ -89,7 +89,7 @@ def test_a_reloaded_model_continues_its_rng_instead_of_replaying():
 def test_loading_state_invalidates_the_packed_clauses(device):
     """Packed clauses are cached; `load_state_dict` must mark them stale or predictions keep using the old clause."""
     tm = discrete("multi", device)
-    set_weights(tm, np.array([[3, 0, 0, 0], [0, 0, 0, 0]]))
+    set_weights(tm, np.array([[3, 0], [0, 0], [0, 0], [0, 0]]))
     set_clauses(tm, {0: [0]})
     X = np.array([[1, 0, 0, 0]])
     assert tm.score(X)[0, 0] == 3  # packs the clause "x0"
@@ -104,7 +104,7 @@ def test_loading_state_invalidates_the_packed_clauses(device):
 def test_set_ta_states_helper_invalidates_the_pack(device):
     """The test helper's own contract: hand-set states must show up in the next score without `force_repack`."""
     tm = discrete("multi", device)
-    set_weights(tm, np.array([[3, 0, 0, 0], [0, 0, 0, 0]]))
+    set_weights(tm, np.array([[3, 0], [0, 0], [0, 0], [0, 0]]))
     set_clauses(tm, {0: [0]})
     X = np.array([[0, 0, 0, 0]])
     assert tm.score(X)[0, 0] == 0

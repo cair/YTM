@@ -93,11 +93,11 @@ extern "C" __global__ void update_weights(const uint8_t* __restrict__ feedback_t
                                           const uint* __restrict__ t1a_t2_cid, float* __restrict__ clause_weights) {
     const uint n = *t1a_t2_n;
 
-    GRID_STRIDE_LOOP(i, n) {
-        ull clause = t1a_t2_cid[i];
+    GRID_STRIDE_LOOP(t, (ull)n * LANE_COUNT) {
+        ull clause = t1a_t2_cid[t / LANE_COUNT];
 
         ull class_id;
-        LOOP_CLASS_ID(class_id, clause) {
+        LANE_CLASS_LOOP(class_id, clause) {
             uint8_t fb = feedback_type[fbtype_offset(class_id, clause)];
             if (fb == FB_T1B)
                 continue;

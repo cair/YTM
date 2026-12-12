@@ -46,7 +46,7 @@ class Kernel:
 
 
 class CUDADevice(BaseDevice[BuffersT, ConfigT, cp.ndarray]):
-    _VOTING_MIN_CHUNK_SIZE = 256  # smallest clause chunk one warp sums alone
+    _VOTING_MIN_CHUNK_SIZE = 128  # smallest clause chunk one warp sums alone
 
     xp = cp
 
@@ -83,7 +83,17 @@ class CUDADevice(BaseDevice[BuffersT, ConfigT, cp.ndarray]):
 
     def _code_sections(self) -> dict[str, str]:
         core = pathlib.Path(__file__).parent
-        names = ("cuda.h", "common.h", "rng.h", "feedback.h", "pack_clauses.h", "pack_clauses.cu", "evaluate.cu", "interpret.cu", "feedback.cu")
+        names = (
+            "cuda.h",
+            "common.h",
+            "rng.h",
+            "feedback.h",
+            "pack_clauses.h",
+            "pack_clauses.cu",
+            "evaluate.cu",
+            "interpret.cu",
+            "feedback.cu",
+        )
         return {name: (core / name).read_text() for name in names}
 
     def _chunk_size(self, N, bytes_per_smp):
@@ -157,8 +167,9 @@ class CUDADevice(BaseDevice[BuffersT, ConfigT, cp.ndarray]):
 
         # If one chunk per class sum, then write the class sums directly.
         out = class_sums if chunks == 1 else self._chunk_sums
+        class_blocks = -(-self.config.n_classes // self._warp_size)
         self.cu.vote_over_clause_chunks(
-            n_sums * chunks * self._warp_size,
+            N * class_blocks * chunks * self._warp_size,
             (clause_outputs, self.clause_weights, class_active, np.int32(N), np.int32(chunks), out),
         )
         if chunks > 1:

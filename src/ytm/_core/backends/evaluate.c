@@ -274,19 +274,6 @@ void eval_fit(const ull* restrict rng_keys, const FBOUND_T* restrict X, const in
     }
 }
 
-static inline float vote_dot(const int8_t* restrict out, const float* restrict w, int n) {
-    float acc[16] = {0.0f};
-    int j = 0;
-    for (; j + 16 <= n; j += 16)
-        for (int k = 0; k < 16; k++)
-            acc[k] += (float)out[j + k] * w[j + k];
-    float s = 0.0f;
-    for (; j < n; j++)
-        s += (float)out[j] * w[j];
-    for (int k = 0; k < 16; k++)
-        s += acc[k];
-    return s;
-}
 
 /*
  * Class sums of N samples.
@@ -304,14 +291,23 @@ void vote_sum(const int8_t* restrict clause_outputs, const float* restrict claus
     for (int e = 0; e < N; e++) {
         const int8_t* out_e = &clause_outputs[clause_output_offset(e, 0)];
         float* sums_e = &class_sums[(ull)e * CLASSES];
-        for (int class_id = 0; class_id < CLASSES; class_id++) {
-            if (!class_active[class_id]) {
-                sums_e[class_id] = 0.0f;
-                continue;
+        for (int class_id = 0; class_id < CLASSES; class_id++)
+            sums_e[class_id] = 0.0f;
+
+        for (ull clause_id = 0; clause_id < (ull)CLAUSES_PER_CLASS; clause_id++) {
+            const float* w = &clause_weights[weight_offset(0, clause_id)];
+            if (COALESCED) {
+                if (out_e[clause_id])
+                    for (int class_id = 0; class_id < CLASSES; class_id++)
+                        sums_e[class_id] += w[class_id];
+            } else {
+                for (int class_id = 0; class_id < CLASSES; class_id++)
+                    sums_e[class_id] += (float)out_e[(ull)class_id * CLAUSES_PER_CLASS + clause_id] * w[class_id];
             }
-            ull first = COALESCED ? 0 : (ull)class_id * CLAUSES_PER_CLASS;
-            sums_e[class_id] =
-                vote_dot(&out_e[first], &clause_weights[weight_offset(class_id, first)], CLAUSES_PER_CLASS);
         }
+
+        for (int class_id = 0; class_id < CLASSES; class_id++)
+            if (!class_active[class_id])
+                sums_e[class_id] = 0.0f;
     }
 }

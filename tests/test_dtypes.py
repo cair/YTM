@@ -34,7 +34,7 @@ def test_feature_values_at_the_top_of_their_dtype_are_not_wrapped(device, feat_m
     # feat_max 255 fits uint8 (values 0..255), 256 needs uint16.
     tm = discrete("binary", device, n_clauses=2, dim=(1, 1, 1), feat_maxs=feat_max)
     set_clauses(tm, {0: [feat_max - 1]})  # `x0 > feat_max - 1`, i.e. x0 == feat_max
-    set_weights(tm, [[3, 0]])
+    set_weights(tm, [[3], [0]])
     X = np.array([[feat_max], [feat_max - 1]])
     assert list(tm.score(X, force_repack=True)[:, 0]) == [3, 0]
 

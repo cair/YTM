@@ -330,6 +330,8 @@ eval_fit(const ull* __restrict__ rng_keys, const FBOUND_T* __restrict__ X, const
 
 /*
  * Class sums over chunks of clauses: chunk_sums[e, class, chunk] = weighted sum of firing clauses in the chunk.
+ * One warp per (sample, block of WARP_SIZE classes, chunk), one class per lane, so the lanes read one contiguous
+ * row of clause weights per clause.
  *
  * Arguments:
  *   clause_outputs  (N, TOTAL_CLAUSES) clause outputs
@@ -345,26 +347,26 @@ extern "C" __global__ void vote_over_clause_chunks(const int8_t* __restrict__ cl
                                                    const int chunks, float* __restrict__ chunk_sums) {
     auto [warp, lane, warp_id, total_warps] = warp_grid();
     const int chunk_len = (CLAUSES_PER_CLASS + chunks - 1) / chunks;
+    const ull class_blocks = ((ull)CLASSES + WARP_SIZE - 1) / WARP_SIZE;
 
-    WARP_STRIDE_LOOP(w, (ull)N * CLASSES * chunks) {
-        ull e = w / ((ull)CLASSES * chunks);
-        ull class_id = (w / chunks) % CLASSES;
+    WARP_STRIDE_LOOP(w, (ull)N * class_blocks * chunks) {
+        ull e = w / (class_blocks * chunks);
+        ull class_id = ((w / chunks) % class_blocks) * WARP_SIZE + lane;
         ull chunk = w % chunks;
         int clause_start = (int)chunk * chunk_len;
         int clause_end = min(clause_start + chunk_len, (int)CLAUSES_PER_CLASS);
+        if (class_id >= (ull)CLASSES)
+            continue;
 
         const ull first_clause = COALESCED ? 0 : class_id * (ull)CLAUSES_PER_CLASS; // first global clause of the class
         const int8_t* outputs = &clause_outputs[clause_output_offset(e, first_clause)];
-        const float* weights = &clause_weights[weight_offset(class_id, first_clause)];
 
         float s = 0.0f;
         if (class_active[class_id])
-            for (int clause_id = clause_start + lane; clause_id < clause_end; clause_id += WARP_SIZE)
+            for (int clause_id = clause_start; clause_id < clause_end; clause_id++)
                 if (outputs[clause_id])
-                    s += weights[clause_id];
-        s = cg::reduce(warp, s, cg::plus<float>());
-        if (lane == 0)
-            chunk_sums[chunk_sums_offset(e, class_id, chunk, chunks)] = s;
+                    s += clause_weights[weight_offset(class_id, first_clause + clause_id)];
+        chunk_sums[chunk_sums_offset(e, class_id, chunk, chunks)] = s;
     }
 }
 

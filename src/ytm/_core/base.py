@@ -259,7 +259,9 @@ class BaseTM(abc.ABC):
 
         Returns
         -------
-        ndarray of shape (n_classes, n_clauses), float32
+        ndarray of shape (n_clauses, n_classes), float32
+            Weight of clause ``j`` for class ``c`` at ``[j, c]``. Not coalesced: clause ``j`` of class ``c``'s own
+            clauses.
         """
         return self.dev.get_weights()
 

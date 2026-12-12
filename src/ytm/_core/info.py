@@ -37,9 +37,9 @@ class ClauseInfo:
     clause_len : ndarray of shape (n_clause_banks, n_clauses), dtype int
         Number of included literals per clause. ``0`` means the clause is
         empty and thus a tautology.
-    clause_weights : ndarray of shape (n_classes, n_clauses)
-        Weight of each clause per class. Non-coalesced: row ``j`` holds class ``j``'s own clauses.
-        Coalesced: every row covers the same shared clauses.
+    clause_weights : ndarray of shape (n_clauses, n_classes)
+        Weight of each clause per class. Non-coalesced: column ``c`` holds class ``c``'s own clauses.
+        Coalesced: every column covers the same shared clauses.
     config : BaseTMConfig
         Config of the model the clauses come from.
     """
@@ -111,7 +111,7 @@ class ClauseInfo:
 
         # Coalesced clauses vote for every class, so all weights are shown.
         weights = self.clause_weights
-        w = weights[:, clause_id] if cfg.coalesced else weights[class_id : class_id + 1, clause_id]
+        w = weights[clause_id, :] if cfg.coalesced else weights[clause_id, class_id : class_id + 1]
         return f"W[{', '.join(_weight_str(v) for v in w)}]: {rule}"
 
     def print(
@@ -210,15 +210,15 @@ class ClauseInfo:
                 if name == "!":
                     return int(self.has_contra[bank, c])
                 if name == "w":
-                    return -abs(float(weights[bank, c]))
-                return -abs(float(weights[int(name[1:]), c]))
+                    return -abs(float(weights[c, bank]))
+                return -abs(float(weights[c, int(name[1:])]))
 
             # Keys compared in order, later keys break ties. A "-" key flips its sign.
             def sort_key(c: int) -> tuple:
                 return tuple(-key_value(n, c) if rev else key_value(n, c) for n, rev in keys)
 
             # Positive section first, then negative.
-            sec_w = weights[sec_class] if cfg.coalesced else weights[bank]
+            sec_w = weights[:, sec_class] if cfg.coalesced else weights[:, bank]
             ids = range(cfg._n_clauses)
             sections = [sorted((c for c in ids if sec_w[c] >= 0), key=sort_key), sorted((c for c in ids if sec_w[c] < 0), key=sort_key)]
 
@@ -234,11 +234,11 @@ class ClauseInfo:
 
             if cfg.coalesced:
                 # One padded entry per class so the weights line up across rows.
-                w_strs = [[_weight_str(v) for v in weights[:, c]] for c in shown]
-                w_width = [max(len(ws[k]) for ws in w_strs) for k in range(weights.shape[0])]
+                w_strs = [[_weight_str(v) for v in weights[c, :]] for c in shown]
+                w_width = [max(len(ws[k]) for ws in w_strs) for k in range(weights.shape[1])]
                 w_col = ["[" + " ".join(v.rjust(w_width[k]) for k, v in enumerate(ws)) + "]" for ws in w_strs]
             else:
-                w_col = [_weight_str(weights[bank, c]) for c in shown]
+                w_col = [_weight_str(weights[c, bank]) for c in shown]
 
             # Columns: clause id, contradiction mark, length, weight(s), [position], rule.
             rows = []

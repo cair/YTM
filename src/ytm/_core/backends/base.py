@@ -93,7 +93,7 @@ class BaseDevice(abc.ABC, Generic[BuffersT, ConfigT, ArrayT]):
 
     def _init_weights(self):
         cfg = self.config
-        shape = (cfg.n_classes, cfg._n_clauses)
+        shape = (cfg._n_clauses, cfg.n_classes)
         sign = np.ones(shape, dtype=np.float32)
 
         if cfg.negative_clauses:
@@ -102,9 +102,9 @@ class BaseDevice(abc.ABC, Generic[BuffersT, ConfigT, ArrayT]):
                 pol = np.ones(cfg._n_clauses, dtype=np.float32)
                 pol[n_neg:] = -1.0
                 for i in range(cfg.n_classes):
-                    sign[i, :] = self._rng.permutation(pol)
+                    sign[:, i] = self._rng.permutation(pol)
             else:
-                sign[:, n_neg:] = -1.0
+                sign[n_neg:, :] = -1.0
 
         if cfg.weight_init == "random":
             mag = self._rng.uniform(0.0, 1.0, size=shape)

@@ -60,6 +60,6 @@ class CUDADevice(CoreCUDADevice[TMFitBuffers, TMConfig]):
     def _fit_update_weights(self) -> None:
         buf = self.buf
         self.cu.update_weights(
-            self.config._total_clauses,
+            self.config._total_clauses * self._warp_size,
             (buf.feedback_type, buf.t1a_t2_n, buf.t1a_t2_cid, self.clause_weights),
         )

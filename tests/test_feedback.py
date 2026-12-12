@@ -101,7 +101,7 @@ def test_conv_type1a_updates_position_and_feature_literals_of_the_selected_windo
 def _decide_setup(device):
     tm = discrete("binary", device, n_clauses=6, max_includes=2)
     set_clauses(tm, {0: [0], 1: [0], 2: [1], 3: [1], 4: [0, 5], 5: [0, 5]})
-    set_weights(tm, [[2, -2, 2, -2, 2, -2]])
+    set_weights(tm, [[2], [-2], [2], [-2], [2], [-2]])
     return tm
 
 
@@ -216,7 +216,7 @@ def test_update_touches_only_listed_clauses(device, model):
 
     for ids in ([], [1, 3]):
         set_ta_states(tm, states)
-        set_weights(tm, [[2.0, -2.0, 2.0, -2.0]])
+        set_weights(tm, [[2.0], [-2.0], [2.0], [-2.0]])
         buf = make_buffers(tm, [[1, 0, 1, 0]], [[0.0]])
         apply_feedback(tm, buf, all_t1a, ids=ids)
 

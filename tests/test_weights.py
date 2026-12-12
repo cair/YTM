@@ -8,10 +8,10 @@ X1 = [[0, 0, 0, 0]]
 def _discrete_update(device, weights, fb, **kw):
     kw.setdefault("allow_polarity_change", True)  # discrete BinaryTM defaults it to False
     tm = discrete("binary", device, n_clauses=len(weights), **kw)
-    set_weights(tm, [weights])
+    set_weights(tm, np.array(weights)[:, None])
     buf = make_buffers(tm, X1, [[0.0]])
     update_weights(tm, buf, np.array(fb).reshape(-1, 1))
-    return list(host(tm, tm.dev.clause_weights)[0])
+    return list(host(tm, tm.dev.clause_weights)[:, 0])
 
 
 def test_discrete_weight_update_rules(device):
@@ -39,12 +39,12 @@ def test_discrete_positive_only_weights_clip_at_one(device):
 
 def _guided_update(device, weights, output, grad, **kw):
     tm = guided("multi", device, n_classes=2, lr=0.5, **kw)
-    set_weights(tm, weights)
+    set_weights(tm, np.transpose(weights))
     buf = make_buffers(tm, [[0, 0, 0, 0]], [[1.0, 0.0]])
     fill(tm, buf.clause_output, output)
     fill(tm, buf.grad, grad)
     update_weights(tm, buf)
-    return host(tm, tm.dev.clause_weights)
+    return host(tm, tm.dev.clause_weights).T
 
 
 W = [[1, 1, -1, 4], [1, 1, -1, -4]]

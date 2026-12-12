@@ -109,12 +109,13 @@ extern "C" __global__ void update_weights(const float* __restrict__ grad, const 
                                           const int8_t* __restrict__ clause_output,
                                           const int8_t* __restrict__ clause_drop_mask,
                                           float* __restrict__ clause_weights) {
-    GRID_STRIDE_LOOP(clause, (ull)TOTAL_CLAUSES) {
+    GRID_STRIDE_LOOP(t, (ull)TOTAL_CLAUSES * LANE_COUNT) {
+        ull clause = t / LANE_COUNT;
         if (clause_drop_mask[clause] == 1 || !clause_output[clause])
             continue;
 
         ull class_id;
-        LOOP_CLASS_ID(class_id, clause) {
+        LANE_CLASS_LOOP(class_id, clause) {
             ull idx = weight_offset(class_id, clause);
             float new_w = clause_weights[idx] - lr * grad[class_id];
             if (ALLOW_POLARITY_CHANGE)

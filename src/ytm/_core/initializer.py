@@ -13,7 +13,7 @@ class TAInit(abc.ABC):
     """Base class for TA initializers, passed as ``ta_init`` to a model.
 
     Subclasses implement ``__call__``, which gets the model's RNG, its config and the initial
-    clause weights of shape ``(n_classes, n_clauses)``, and returns the initial TA states of
+    clause weights of shape ``(n_clauses, n_classes)``, and returns the initial TA states of
     shape ``(total_clauses, n_literals)``.
     """
 
@@ -179,7 +179,7 @@ class SampleTAInit(TAInit):
         if weights is None:
             pos = np.ones(len(cls), dtype=bool)
         else:
-            pos = weights[cls, np.arange(len(cls)) % cfg._n_clauses] > 0
+            pos = weights[np.arange(len(cls)) % cfg._n_clauses, cls] > 0
 
         idx = self._pick_sample(rng, Y, cls, pos)
         patches, py, px = self._pick_patch(rng, cfg, X, idx)
