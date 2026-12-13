@@ -27,6 +27,7 @@ Format: based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 - Clause weights are clause-major, `(n_clauses, n_classes)`.
 - Fit loop and hooks moved from device to model.
 - Added: saved models record the ytm version; models saved by 1.0.x are upgraded on load.
+- Added: short `repr` for models, configs, `ActLoss`, TA initializers and `ClauseInfo`.
 
 ### Breaking
 

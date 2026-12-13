@@ -21,7 +21,7 @@ ASCII_SYMBOLS = Symbols("&", "~", "<=", ">=", "!")
 Justify = Literal["left", "right", "center"]
 
 
-@dataclass
+@dataclass(repr=False)
 class ClauseInfo:
     """Clauses returned by :meth:`BaseTM.get_clauses`.
 
@@ -50,6 +50,10 @@ class ClauseInfo:
     clause_len: np.ndarray
     clause_weights: np.ndarray
     config: "BaseTMConfig" = field(repr=False)
+
+    def __repr__(self) -> str:
+        n_clause_banks, n_clauses = self.clause_len.shape
+        return f"ClauseInfo(n_clause_banks={n_clause_banks}, n_clauses={n_clauses}, n_classes={self.clause_weights.shape[1]})"
 
     def clause_to_str(
         self,

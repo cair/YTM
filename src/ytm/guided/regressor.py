@@ -1,4 +1,4 @@
-from typing import Unpack
+from typing import Any, Unpack
 
 import numpy as np
 
@@ -30,8 +30,12 @@ class RegressionTM(BaseTM):
         :class:`~ytm._core.device_config.DeviceConfig`.
     """
 
+    @staticmethod
+    def _defaults() -> dict[str, Any]:
+        return {"act_loss": MSE()}
+
     def __init__(self, n_clauses: int, s: float, dim: int | tuple[int, ...], **opt: Unpack[T_Config]):
-        opt.setdefault("act_loss", MSE())
+        opt = self._defaults() | opt
         super().__init__(n_clauses, s, dim, 1, **opt)
 
     def fit(

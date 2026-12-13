@@ -15,7 +15,7 @@ class DeltaLMethod(IntEnum):
     FIRST_ORDER = 1
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, repr=False)
 class TMConfig(BaseTMConfig):
     """Settings for the guided TM models. Also takes every parameter of :class:`~ytm._core.config.BaseTMConfig`.
 

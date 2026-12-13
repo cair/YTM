@@ -1,4 +1,4 @@
-from typing import Unpack, cast
+from typing import Any, Unpack, cast
 
 import numpy as np
 
@@ -39,6 +39,10 @@ class RegressionTM(BaseTM):
     def _config_cls() -> type[RegressionConfig]:
         return RegressionConfig
 
+    @staticmethod
+    def _defaults() -> dict[str, Any]:
+        return {"negative_clauses": False}
+
     def __init__(
         self,
         n_clauses: int,
@@ -48,7 +52,7 @@ class RegressionTM(BaseTM):
         y_range: tuple[float, float],
         **opt: Unpack[T_Config],
     ):
-        opt.setdefault("negative_clauses", False)
+        opt = self._defaults() | opt
         super().__init__(n_clauses, (0.0, float(T)), s, dim, 1, y_range=y_range, **opt)
 
     @property

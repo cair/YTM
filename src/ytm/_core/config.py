@@ -6,6 +6,7 @@ from typing import Any, Literal, TypedDict
 import numpy as np
 
 from .initializer import ConstTAInit, TAInit, UniformTAInit
+from .reprs import call_repr, dataclass_args
 
 
 def enum_to_header(prefix: str, enum_cls: type[IntEnum]) -> str:
@@ -32,7 +33,7 @@ def _get_unsigned_type(val: int):
     return _dtype, _ctype
 
 
-@dataclass
+@dataclass(repr=False)
 class BaseTMConfig:
     """Settings shared by all TM models.
 
@@ -148,6 +149,9 @@ class BaseTMConfig:
     # Random state
     seed: int | None = None
     """RNG seed. None picks a random seed."""
+
+    def __repr__(self) -> str:
+        return call_repr(type(self).__name__, *dataclass_args(self))
 
     def __post_init__(self):
         self._resolve_scalars()

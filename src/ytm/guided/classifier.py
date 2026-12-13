@@ -1,4 +1,4 @@
-from typing import Unpack
+from typing import Any, Unpack
 
 import numpy as np
 
@@ -78,8 +78,12 @@ class MultiClassTM(Classifier):
         :class:`~ytm._core.device_config.DeviceConfig`.
     """
 
+    @staticmethod
+    def _defaults() -> dict[str, Any]:
+        return {"act_loss": SoftmaxCE()}
+
     def __init__(self, n_clauses: int, s: float, dim: int | tuple[int, ...], n_classes: int, **opt: Unpack[T_Config]):
-        opt.setdefault("act_loss", SoftmaxCE())
+        opt = self._defaults() | opt
         super().__init__(n_clauses, s, dim, n_classes, **opt)
 
     def infer(self, X: np.ndarray, force_repack: bool = False) -> Inference:
@@ -129,8 +133,12 @@ class MultiOutputTM(Classifier):
         :class:`~ytm._core.device_config.DeviceConfig`.
     """
 
+    @staticmethod
+    def _defaults() -> dict[str, Any]:
+        return {"act_loss": SigmoidBCE()}
+
     def __init__(self, n_clauses: int, s: float, dim: int | tuple[int, ...], n_classes: int, **opt: Unpack[T_Config]):
-        opt.setdefault("act_loss", SigmoidBCE())
+        opt = self._defaults() | opt
         super().__init__(n_clauses, s, dim, n_classes, **opt)
 
     def infer(self, X: np.ndarray, force_repack: bool = False, decision_threshold: float | None = None) -> Inference:
@@ -204,9 +212,12 @@ class BinaryTM(Classifier):
         :class:`~ytm._core.device_config.DeviceConfig`.
     """
 
+    @staticmethod
+    def _defaults() -> dict[str, Any]:
+        return {"act_loss": SigmoidBCE(), "coalesced": False}
+
     def __init__(self, n_clauses: int, s: float, dim: int | tuple[int, ...], **opt: Unpack[T_Config]):
-        opt.setdefault("act_loss", SigmoidBCE())
-        opt.setdefault("coalesced", False)
+        opt = self._defaults() | opt
         super().__init__(n_clauses, s, dim, 1, **opt)
 
     def infer(self, X: np.ndarray, force_repack: bool = False, decision_threshold: float | None = None) -> Inference:

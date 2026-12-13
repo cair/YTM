@@ -1,5 +1,6 @@
 import abc
 import importlib.metadata
+import inspect
 import warnings
 from dataclasses import fields
 from typing import Any
@@ -13,6 +14,7 @@ from .config import BaseTMConfig
 from .device_config import DeviceConfig
 from .inference import Inference
 from .info import ClauseInfo
+from .reprs import call_repr, dataclass_args
 
 
 class BaseTM(abc.ABC):
@@ -61,6 +63,25 @@ class BaseTM(abc.ABC):
     def set_threads(self, n: int) -> None:
         """Set the number of threads to use with OpenMP. Only applicable for CPU device."""
         self.dev.set_threads(max(1, n))
+
+    @staticmethod
+    def _defaults() -> dict[str, Any]:
+        """Options whose default for this model class differs from the config default."""
+        return {}
+
+    def __repr__(self) -> str:
+        """Constructor call of the model: its named arguments, then the options and device settings that differ from
+        their default."""
+        args, defaults = dataclass_args(self.config)
+        named = [n for n, p in inspect.signature(type(self).__init__).parameters.items() if n != "self" and p.kind is not p.VAR_KEYWORD]
+
+        # Named arguments are always shown; config fields fixed by the class (like n_classes of BinaryTM) never.
+        shown = {n: args[n] for n in named if n in args}
+        shown |= {k: v for k, v in args.items() if k not in named and k in defaults}
+        defaults = {k: v for k, v in (defaults | self._defaults()).items() if k not in named}
+
+        device_args, device_defaults = dataclass_args(self.device_config)
+        return call_repr(type(self).__name__, shown | device_args, defaults | device_defaults)
 
     def __getstate__(self) -> dict:
         """Config is saved as its constructor arguments, minus ``ta_init``: its only use is at construction. ``version`` is

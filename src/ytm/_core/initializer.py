@@ -3,6 +3,8 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from .reprs import init_repr
+
 if TYPE_CHECKING:
     from .config import BaseTMConfig
 
@@ -19,6 +21,9 @@ class TAInit(abc.ABC):
 
     @abc.abstractmethod
     def __call__(self, rng: np.random.Generator, cfg: "BaseTMConfig", weights: np.ndarray | None = None) -> np.ndarray: ...
+
+    def __repr__(self) -> str:
+        return init_repr(self)
 
 
 class ConstTAInit(TAInit):

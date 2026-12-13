@@ -1,4 +1,4 @@
-from typing import Unpack
+from typing import Any, Unpack
 
 import numpy as np
 
@@ -222,6 +222,10 @@ class BinaryTM(Classifier):
         :class:`~ytm._core.device_config.DeviceConfig`.
     """
 
+    @staticmethod
+    def _defaults() -> dict[str, Any]:
+        return {"coalesced": False, "allow_polarity_change": False}
+
     def __init__(
         self,
         n_clauses: int,
@@ -230,8 +234,7 @@ class BinaryTM(Classifier):
         dim: int | tuple[int, ...],
         **opt: Unpack[T_Config],
     ):
-        opt.setdefault("coalesced", False)
-        opt.setdefault("allow_polarity_change", False)
+        opt = self._defaults() | opt
         super().__init__(n_clauses, T, s, dim, 1, **opt)
 
     def infer(self, X: np.ndarray, force_repack: bool = False, decision_threshold: float | None = None) -> Inference:

@@ -15,7 +15,7 @@ def _clamp_f32(x: float) -> float:
     return float(v)
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, repr=False)
 class TMConfig(BaseTMConfig):
     """Settings for the discrete TM models. Also takes every parameter of :class:`~ytm._core.config.BaseTMConfig`."""
 
@@ -52,7 +52,7 @@ class TMConfig(BaseTMConfig):
 """
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, repr=False)
 class RegressionConfig(TMConfig):
     """Settings for the discrete regression TM. Also takes every parameter of :class:`~ytm.tm.config.TMConfig`."""
 

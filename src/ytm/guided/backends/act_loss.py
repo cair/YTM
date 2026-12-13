@@ -1,5 +1,7 @@
 import numpy as np
 
+from ..._core.reprs import init_repr
+
 
 def _c_float(x: float) -> str:
     return f"{float(x)!r}f"
@@ -69,6 +71,9 @@ class ActLoss:
 
     decision_threshold: float | None = None
     normalized: bool = False
+
+    def __repr__(self) -> str:
+        return init_repr(self)
 
     def set_decision_threshold(self, value: float | None) -> None:
         """Set the activated output above which ``predict`` outputs 1."""
