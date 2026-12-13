@@ -6,4 +6,5 @@
 
 api/index
 examples
+changelog
 ```
