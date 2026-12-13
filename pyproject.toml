@@ -110,7 +110,15 @@ exclude = [
     "**/__pycache__*",
     "**/.*",
     "**/data*",
+    "**/archive"
 ]
 
 [tool.ruff]
 line-length = 140
+extend-exclude = ["archive"]
+
+[tool.pyrefly]
+project-excludes = ["archive/**"]
+
+[tool.ty.src]
+exclude = ["archive"]

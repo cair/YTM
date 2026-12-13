@@ -38,6 +38,7 @@ Format: based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 - Loss-Guided TM:
   - Custom `ActLoss` defined with C expressions.
   - Classifier `decision_threshold` property removed.
+- Removed: `ytm._o` (old implementations), moved to `archive/` in the repo and no longer installed.
 
 ### Deprecations
 
