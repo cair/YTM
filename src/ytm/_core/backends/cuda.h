@@ -2,16 +2,15 @@
 
 #define WARP_SIZE 32
 
-#include <cooperative_groups.h>
-#include <cooperative_groups/reduce.h>
-#include <cooperative_groups/scan.h>
-namespace cg = cooperative_groups;
-using warp_t = cg::thread_block_tile<WARP_SIZE>;
-
 typedef unsigned int uint;
 typedef unsigned long long ull;
 typedef signed char int8_t;
 typedef unsigned char uint8_t;
+typedef short int16_t;
+typedef unsigned short uint16_t;
+typedef int int32_t;
+typedef unsigned int uint32_t;
+typedef long long int64_t;
 typedef unsigned long long uint64_t;
 
 #ifndef INFINITY
@@ -27,6 +26,18 @@ typedef unsigned long long uint64_t;
 #define GRID_STRIDE_LOOP(var, count)                                                                                   \
     for (ull var = blockIdx.x * (ull)blockDim.x + threadIdx.x; var < (ull)(count); var += (ull)blockDim.x * gridDim.x)
 
+#define FULL_MASK 0xffffffffu
+
+// The warp of the calling thread. Block sizes are multiples of WARP_SIZE, so every warp has all 32 lanes, and the
+// vote functions take the full mask. All 32 lanes must call them together.
+struct warp_t {
+    __device__ int thread_rank() const { return (int)(threadIdx.x & (WARP_SIZE - 1)); }
+    __device__ uint size() const { return WARP_SIZE; }
+    __device__ uint ballot(bool p) const { return __ballot_sync(FULL_MASK, p); }
+    __device__ bool any(bool p) const { return __any_sync(FULL_MASK, p); }
+    __device__ bool all(bool p) const { return __all_sync(FULL_MASK, p); }
+};
+
 struct WarpGrid {
     warp_t warp;
     int lane;
@@ -35,40 +46,58 @@ struct WarpGrid {
 };
 
 __device__ inline WarpGrid warp_grid() {
-    auto warp = cg::tiled_partition<WARP_SIZE>(cg::this_thread_block());
-    auto grid = cg::this_grid();
-    return {warp, (int)warp.thread_rank(), grid.thread_rank() / warp.size(), grid.size() / warp.size()};
+    warp_t warp;
+    ull thread = blockIdx.x * (ull)blockDim.x + threadIdx.x;
+    return {warp, warp.thread_rank(), thread / WARP_SIZE, (ull)gridDim.x * blockDim.x / WARP_SIZE};
 }
 
 // Lane primitives for warp cooperative loops. All 32 lanes must call them together.
 INLINE_FN float lane_scan_add(float v) {
-    auto warp = cg::tiled_partition<WARP_SIZE>(cg::this_thread_block());
-    return cg::inclusive_scan(warp, v);
+    const int lane = (int)(threadIdx.x & (WARP_SIZE - 1));
+    for (int offset = 1; offset < WARP_SIZE; offset <<= 1) {
+        float other = __shfl_up_sync(FULL_MASK, v, offset);
+        if (lane >= offset)
+            v += other;
+    }
+    return v;
 }
 
-INLINE_FN float lane_last(float v) { return __shfl_sync(0xffffffffu, v, WARP_SIZE - 1); }
+INLINE_FN float lane_last(float v) { return __shfl_sync(FULL_MASK, v, WARP_SIZE - 1); }
 
 INLINE_FN int lane_id() { return (int)(threadIdx.x & (WARP_SIZE - 1)); }
 
 INLINE_FN float lane_sum(float v) {
     for (int offset = WARP_SIZE / 2; offset > 0; offset >>= 1)
-        v += __shfl_xor_sync(0xffffffffu, v, offset);
+        v += __shfl_xor_sync(FULL_MASK, v, offset);
+    return v;
+}
+
+INLINE_FN uint lane_sum(uint v) {
+    for (int offset = WARP_SIZE / 2; offset > 0; offset >>= 1)
+        v += __shfl_xor_sync(FULL_MASK, v, offset);
     return v;
 }
 
 INLINE_FN float lane_max(float v) {
     for (int offset = WARP_SIZE / 2; offset > 0; offset >>= 1)
-        v = fmaxf(v, __shfl_xor_sync(0xffffffffu, v, offset));
+        v = fmaxf(v, __shfl_xor_sync(FULL_MASK, v, offset));
     return v;
 }
 
 INLINE_FN uint list_push(uint* RESTRICT n, uint* RESTRICT ids, ull id) {
-    auto g = cg::coalesced_threads();
+    // Called by any subset of lanes: the first active lane reserves one slot per active lane, each lane takes the slot
+    // of its rank among the active lanes.
+    const uint active = __activemask();
+    const int lane = (int)(threadIdx.x & (WARP_SIZE - 1));
+    const int leader = __ffs(active) - 1;
+    const uint rank = __popc(active & ((1u << lane) - 1u));
+
     uint base;
-    if (g.thread_rank() == 0)
-        base = atomicAdd(n, g.size());
-    base = g.shfl(base, 0);
-    uint i = base + g.thread_rank();
+    if (lane == leader)
+        base = atomicAdd(n, (uint)__popc(active));
+    base = __shfl_sync(active, base, leader);
+
+    uint i = base + rank;
     ids[i] = (uint)id;
     return i;
 }

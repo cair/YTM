@@ -168,7 +168,7 @@ pack_clauses(const TA_STATE_T* __restrict__ global_ta_states, const FBOUND_T* __
             NFEAT_T* cfids = &clause_feat_ids[feat_ids_offset(clause, 0)];
             FBOUND_T* cfb = &clause_feat_bounds[feat_bounds_offset(clause, 0, 0)];
             fr = scan_feature_literals(warp, ta_state, therm_bits, literal_offsets, cfids, cfb, dont_skip);
-            total_inc = pr.includes + cg::reduce(warp, fr.includes, cg::plus<uint>());
+            total_inc = pr.includes + lane_sum((uint)fr.includes);
         }
 
         if (lane == 0) {
