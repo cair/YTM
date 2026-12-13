@@ -1,4 +1,5 @@
 import abc
+import importlib.metadata
 import warnings
 from dataclasses import fields
 from typing import Any
@@ -6,6 +7,7 @@ from typing import Any
 import numpy as np
 
 from .. import pbar
+from .._compat import migrate_state
 from .backends.base import BaseDevice
 from .config import BaseTMConfig
 from .device_config import DeviceConfig
@@ -61,15 +63,18 @@ class BaseTM(abc.ABC):
         self.dev.set_threads(max(1, n))
 
     def __getstate__(self) -> dict:
-        """Config is saved as its constructor arguments, minus ``ta_init``: its only use is at construction."""
+        """Config is saved as its constructor arguments, minus ``ta_init``: its only use is at construction. ``version`` is
+        the ytm version that saved the model."""
         cfg = self.config
         return {
+            "version": importlib.metadata.version("ytm"),
             "config": {f.name: getattr(cfg, f.name) for f in fields(cfg) if f.init and f.name != "ta_init"},
             "params": self.dev.get_state_dict(),
         }
 
     def __setstate__(self, state: dict) -> None:
         """Unpickling always lands on ``cpu:1``; use ``.to()`` afterwards to move it."""
+        state = migrate_state(state)
         cfg = self._config_cls()(**state["config"])
         self.dev = self._build_device(cfg, DeviceConfig(), state["params"])
 

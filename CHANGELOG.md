@@ -26,12 +26,13 @@ Format: based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
   - Loss calculation more accurate by doing them in logit form. `eps` removed.
 - Clause weights are clause-major, `(n_clauses, n_classes)`.
 - Fit loop and hooks moved from device to model.
+- Added: saved models record the ytm version; models saved by 1.0.x are upgraded on load.
 
 ### Breaking
 
 - `predict(X)` returns only `y_pred`, not a tuple.
 - `to_prob` removed and merged with general inference path (`infer_batch`).
-- Clause weights are clause-major. Models pickled with 1.0.x do not load correctly.
+- Clause weights are clause-major.
 - Fit loop and hooks moved from device to model.
 - Loss-Guided TM:
   - Custom `ActLoss` defined with C expressions.
