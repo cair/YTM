@@ -79,6 +79,11 @@ class ActLoss:
         """Set the activated output above which ``predict`` outputs 1."""
         self.decision_threshold = value
 
+    def _preamble_src(self) -> str:
+        """C code placed before the loss functions: ``preamble``. Subclasses override it to generate the code from
+        their current parameters."""
+        return self.preamble
+
     def act_src_generator(self) -> str:
         """Generate the C source of ``compute_act(votes, y_hat, z_max_out, log_total_out)`` from ``activation_expr``.
 
@@ -187,7 +192,7 @@ INLINE_FN void compute_act(const float* RESTRICT votes, float* RESTRICT y_hat, f
         sum_writes = "\n".join(rf"        loss_sums[{k}] = {name};" for k, name in enumerate(names))
 
         return rf"""
-{self.preamble}
+{self._preamble_src()}
 
 {sum_c_functions}
 
@@ -681,3 +686,140 @@ INLINE_FN float _focal_ce_g(float y, float p, float log_p) {{
         }
         self.loss_expr = "-focal"
         self.loss_grad_wrt_z = "y_hat * (_focal_ce_g(y, y_hat, z - z_max - log_total) - gp)"
+
+
+class CumulativeLogitLoss(ActLoss):
+    """Sigmoid with the ordinal (cumulative logit) negative log-likelihood, for targets on ``n_levels + 1`` levels.
+
+    Each output has a level ``k`` in ``0..n_levels``, given by the target ``y = k / n_levels``, and logit thresholds
+    ``c_1 < ... < c_n`` with ``P(level >= j) = sigmoid(z - c_j)``. The loss of one output is
+    ``-log(sigmoid(z - c_k) - sigmoid(z - c_{k+1}))``, with ``c_0 = -inf`` and ``c_{n+1} = +inf``. Its gradient
+    is ``sigmoid(z - c_k) + sigmoid(z - c_{k+1}) - 1``. The activated output ``sigmoid(z)`` is the probability of a
+    level above threshold 0, not the expected level.
+
+    Parameters
+    ----------
+    n_levels : int
+        Highest level, at least 1. ``logit_thresholds`` has one threshold per level above 0.
+
+    logit_thresholds : array-like of float, shape (n_levels,) or (n_classes, n_levels)
+        Strictly increasing logit thresholds: shape (n_levels,) shared by all outputs, or (n_classes, n_levels) with
+        one row per output when ``per_output`` is True. See :meth:`from_Y`.
+
+    per_output : bool, default=False
+        One row of thresholds per output (True) or thresholds shared by all outputs (False).
+    """
+
+    activation_name = "sigmoid"
+    activation_expr = "1.0f / (1.0f + expf(-z))"
+    loss_name = "cumulative_logit"
+
+    def __init__(self, n_levels: int, logit_thresholds: list[float] | np.ndarray, per_output: bool = False):
+        assert n_levels >= 1, f"n_levels must be >= 1, got {n_levels}"
+
+        self.n_levels = n_levels
+        self.per_output = per_output
+        self.set_logit_thresholds(logit_thresholds)
+        self.loss_sum_c = {"cum_logit": "_cum_logit_loss(c, y, z)"}
+        self.loss_expr = "cum_logit"
+        self.loss_grad_wrt_z = "_cum_logit_grad(c, y, z)"
+
+    def set_logit_thresholds(self, logit_thresholds: list[float] | np.ndarray) -> None:
+        """Set the logit thresholds. Models using this loss pick them up on their next ``fit`` or ``infer``."""
+        thr = np.array(logit_thresholds, dtype=np.float64)
+        self._check_thresholds(thr)
+        self.logit_thresholds = thr
+
+    def _check_thresholds(self, thr: np.ndarray) -> None:
+        n = self.n_levels
+        expected = "(n_classes, n_levels)" if self.per_output else "(n_levels,)"
+        assert thr.ndim == (2 if self.per_output else 1) and thr.shape[-1] == n, (
+            f"logit_thresholds must have shape {expected} with n_levels = {n}, got {thr.shape}"
+        )
+        rows = thr if self.per_output else thr[None]
+        assert np.all(np.diff(rows, axis=1) > 0), "logit_thresholds must be strictly increasing"
+
+    def _preamble_src(self) -> str:
+        """C code of the loss, generated from the current thresholds."""
+        thr = self.logit_thresholds
+        key = (thr.shape, thr.tobytes())
+        if getattr(self, "_preamble_key", None) != key:
+            self._check_thresholds(thr)
+            self._preamble = self._generate_preamble(thr)
+            self._preamble_key = key
+        return self._preamble
+
+    def _generate_preamble(self, thr: np.ndarray) -> str:
+        n = self.n_levels
+        rows = thr if self.per_output else thr[None]
+        edges = np.full((len(rows), 1), 1e30)
+        thr_table = np.concatenate([-edges, rows, edges], axis=1)
+        log_gap = np.zeros((len(rows), n + 1))
+        log_gap[:, 1:n] = np.log(-np.expm1(rows[:, :-1] - rows[:, 1:]))
+        row = "c" if self.per_output else "0"
+
+        return rf"""
+static const float _cum_logit_thr[{thr_table.size}] = {{{_c_array(thr_table.ravel())}}};
+static const float _cum_logit_log_gap[{log_gap.size}] = {{{_c_array(log_gap.ravel())}}};
+
+INLINE_FN int _cum_logit_level(float y) {{
+    int k = (int)rintf(y * {n}.0f);
+    return k < 0 ? 0 : (k > {n} ? {n} : k);
+}}
+
+INLINE_FN float _cum_logit_loss(int c, float y, float z) {{
+    int k = _cum_logit_level(y);
+    const float* thr = &_cum_logit_thr[{row} * {n + 2}];
+
+    return softplusf(thr[k] - z) + softplusf(z - thr[k + 1]) - _cum_logit_log_gap[{row} * {n + 1} + k];
+}}
+
+INLINE_FN float _cum_logit_grad(int c, float y, float z) {{
+    int k = _cum_logit_level(y);
+    const float* thr = &_cum_logit_thr[{row} * {n + 2}];
+
+    float a = 1.0f / (1.0f + expf(thr[k] - z));
+    float b = 1.0f / (1.0f + expf(thr[k + 1] - z));
+    return a + b - 1.0f;
+}}
+"""
+
+    @classmethod
+    def from_Y(cls, n_levels: int, Y: np.ndarray, per_output: bool = False, smooth: float = 0.5) -> "CumulativeLogitLoss":
+        """Build the loss with logit thresholds from training targets.
+
+        ``c_j = log((1 - f_j) / f_j)``, where ``f_j`` is the share of targets with level ``>= j``, so a zero output
+        ``z`` reproduces the level frequencies. Each level count gets ``smooth`` added, so unseen levels keep a small
+        probability and the thresholds stay strictly increasing.
+
+        Parameters
+        ----------
+        n_levels : int
+            Highest level.
+
+        Y : array of shape (N, n_classes)
+            Training targets, ``level / n_levels``.
+
+        per_output : bool, default=False
+            One row of thresholds per output (True) or shared thresholds (False).
+
+        smooth : float, default=0.5
+            Added to the count of every level, must be > 0.
+
+        Returns
+        -------
+        CumulativeLogitLoss
+        """
+
+        assert smooth > 0, f"smooth must be > 0, got {smooth}"
+
+        levels = np.rint(np.asarray(Y) * n_levels).astype(np.int64)
+        if per_output:
+            counts = np.stack([(levels == k).sum(0) for k in range(n_levels + 1)], 1).astype(np.float64) + smooth
+        else:
+            counts = np.array([[(levels == k).sum() for k in range(n_levels + 1)]], dtype=np.float64) + smooth
+
+        at_least = np.cumsum(counts[:, ::-1], 1)[:, ::-1]
+        f = at_least[:, 1:] / at_least[:, :1]
+        thr = np.log((1 - f) / f)
+        return cls(n_levels, thr if per_output else thr[0], per_output)

@@ -44,3 +44,4 @@ Activations and losses
    Tversky
    FocalBCE
    FocalCE
+   CumulativeLogitLoss

@@ -44,6 +44,20 @@ class BaseDevice(abc.ABC, Generic[BuffersT, ConfigT, ArrayT]):
         """Prepare the device, resolve the toolchain, compile the kernels."""
 
     @abc.abstractmethod
+    def _compile(self) -> None:
+        """Compile the kernel source and load the kernels."""
+
+    def _generated_sections(self) -> dict[str, str]:
+        """Code sections generated at runtime. :meth:`_sync_kernels` recompiles when they change."""
+        return {}
+
+    def _sync_kernels(self, force: bool = False) -> None:
+        """Recompile the kernels if the generated code changed since the last compile, or with ``force``."""
+        if force or self._generated_sections() != self._compiled_sections:
+            self._compile()
+            self.buf = self._fit_buffers_cls()(make_ptrs=self.xp is np, xp=self.xp, cfg=self.config)
+
+    @abc.abstractmethod
     def _bind(self):
         """Bind the model arrays to the kernels, create pointers."""
 
@@ -61,6 +75,7 @@ class BaseDevice(abc.ABC, Generic[BuffersT, ConfigT, ArrayT]):
 
     def _build_code(self) -> str:
         """Create source for compilation by combining header and code sections."""
+        self._compiled_sections = self._generated_sections()
         return self.config._header + "\n".join(self._code_sections().values())
 
     def _chunk_size(self, N: int, bytes_per_smp: int) -> int:
@@ -230,6 +245,7 @@ class BaseDevice(abc.ABC, Generic[BuffersT, ConfigT, ArrayT]):
         y_prob = np.empty((N, cfg.n_classes), dtype=np.float32)
 
         with self._ctx():
+            self._sync_kernels()
             self.pack_clauses(force_repack)
 
             for start, end in self._batches(N, "Infer", x_bytes + cfg._total_clauses + 2 * cfg.n_classes * 4):

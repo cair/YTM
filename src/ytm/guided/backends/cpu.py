@@ -14,11 +14,13 @@ class CPUDevice(CoreCPUDevice[GuidedFitBuffers, TMConfig]):
         sections = super()._code_sections()
         here = pathlib.Path(__file__).parent
         sections["act.h"] = (here / "act.h").read_text()
-        sections["act"] = self.config.act_loss.act_src_generator()
-        sections["loss"] = self.config.act_loss.loss_src_generator()
-        sections["delta_l"] = self.config.act_loss.delta_l_src_generator()
+        sections |= self._generated_sections()
         sections["update.c"] = (here / "update.c").read_text()
         return sections
+
+    def _generated_sections(self) -> dict[str, str]:
+        act_loss = self.config.act_loss
+        return {"act": act_loss.act_src_generator(), "loss": act_loss.loss_src_generator(), "delta_l": act_loss.delta_l_src_generator()}
 
     @staticmethod
     def _fit_buffers_cls() -> type[GuidedFitBuffers]:

@@ -62,13 +62,17 @@ class CUDADevice(BaseDevice[BuffersT, ConfigT, cp.ndarray]):
         props = cp.cuda.runtime.getDeviceProperties(dev.n)
         self._warp_size = props["warpSize"]
         block_size = min(max(1, int(dev.block_size)), props["maxThreadsPerBlock"])
-        block_size = max(self._warp_size, (block_size // self._warp_size) * self._warp_size)
+        self._block_size = max(self._warp_size, (block_size // self._warp_size) * self._warp_size)
+        self._n_sms = props["multiProcessorCount"]
 
-        self.cu = Kernel(self._build_code(), self.cuda_dev, block_size, props["multiProcessorCount"])
+        self._compile()
 
         cfg = self.config
         self._fit_vote_chunks = -(-cfg._n_clauses // self._VOTING_MIN_CHUNK_SIZE)
         self._chunk_sums = cp.empty(cfg.n_classes * self._fit_vote_chunks, dtype=np.float32)
+
+    def _compile(self) -> None:
+        self.cu = Kernel(self._build_code(), self.cuda_dev, self._block_size, self._n_sms)
 
     def _bind(self):
         pass

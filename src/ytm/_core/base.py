@@ -99,10 +99,13 @@ class BaseTM(abc.ABC):
         cfg = self._config_cls()(**state["config"])
         self.dev = self._build_device(cfg, DeviceConfig(), state["params"])
 
-    def fit_epoch(self, X: np.ndarray, Y: np.ndarray, clause_drop_p: float, shuffle: bool = True, **kwargs) -> Any:
+    def fit_epoch(
+        self, X: np.ndarray, Y: np.ndarray, clause_drop_p: float, shuffle: bool = True, force_recompile: bool = False, **kwargs
+    ) -> Any:
         """Fit one epoch."""
         dev = self.dev
         with dev._ctx():
+            dev._sync_kernels(force_recompile)
             self.start_epoch(X, Y, clause_drop_p, shuffle, **kwargs)
             self.pre_epoch()
 

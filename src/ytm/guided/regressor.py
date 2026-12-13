@@ -46,6 +46,7 @@ class RegressionTM(BaseTM):
         clause_drop_p: float = 0.0,
         lr: float | None = None,
         lambda_: float | None = None,
+        force_recompile: bool = False,
     ) -> float:
         """Train for one epoch.
 
@@ -69,6 +70,9 @@ class RegressionTM(BaseTM):
         lambda_ : float, default=None
             Feedback strength for this epoch. None uses the config's ``lambda_``.
 
+        force_recompile : bool, default=False
+            Recompile the kernels even if the generated code is unchanged.
+
         Returns
         -------
         float
@@ -80,7 +84,7 @@ class RegressionTM(BaseTM):
         Y = np.asarray(Y.reshape(-1, 1), dtype=np.float32, order="C")
         lr = cfg.lr if lr is None else lr
         lambda_ = cfg.lambda_ if lambda_ is None else lambda_
-        return self.fit_epoch(cfg.prepare_X(X), Y, clause_drop_p, shuffle, lr=lr, lambda_=lambda_)
+        return self.fit_epoch(cfg.prepare_X(X), Y, clause_drop_p, shuffle, force_recompile, lr=lr, lambda_=lambda_)
 
     def predict_proba(self, X: np.ndarray, force_repack: bool = False) -> np.ndarray:
         """Not Implemented"""

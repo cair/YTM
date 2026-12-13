@@ -6,6 +6,9 @@ Format: based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
 ### Changes
 
+- Added: `CumulativeLogitLoss` (ordinal cumulative-logit likelihood for level targets).
+- Added: kernels recompile on the next `fit` or `infer` when the generated code changed (for example new loss parameters).
+- Added: `CumulativeLogitLoss.set_logit_thresholds`.
 - Added: `infer(X)`, returns namedtuple `Inference(y_pred, y_prob, v)`.
 - Removed: `to_prob`; use `predict_proba`.
 - Fixed: `class_active` honored in coalesced feedback and in voting.

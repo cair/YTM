@@ -30,6 +30,9 @@ class CPUDevice(BaseDevice[BuffersT, ConfigT, np.ndarray]):
             )
             self._n_threads = 1
 
+        self._compile()
+
+    def _compile(self) -> None:
         self.lib: CDLL = self.toolchain.compile(self._build_code())
         self.set_threads(self._n_threads)
 
@@ -59,7 +62,8 @@ class CPUDevice(BaseDevice[BuffersT, ConfigT, np.ndarray]):
         return {name: (core / name).read_text() for name in names}
 
     def set_threads(self, n: int):
-        self.lib.set_num_threads(c_int(max(1, n)))
+        self._n_threads = max(1, n)
+        self.lib.set_num_threads(c_int(self._n_threads))
 
     def pack_clauses(self, force_repack: bool = False, full: bool = False):
         pc = self.packed_clauses

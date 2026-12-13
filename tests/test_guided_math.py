@@ -3,13 +3,13 @@
 import numpy as np
 import pytest
 
-from .support import act_loss_grad, activation, guided, norm, set_clauses, set_weights
+from .support import act_loss_grad, activation, guided, is_cuda, norm, set_clauses, set_weights
 
 torch = pytest.importorskip("torch")
 F = torch.nn.functional
 scipy_special = pytest.importorskip("scipy.special")
 
-from ytm.guided.backends.act_loss import ASL, MAE, MSE, SCE, FocalBCE, FocalCE, Huber, SigmoidBCE, SoftmaxCE, Tversky
+from ytm.guided.backends.act_loss import ASL, MAE, MSE, SCE, CumulativeLogitLoss, FocalBCE, FocalCE, Huber, SigmoidBCE, SoftmaxCE, Tversky
 
 C = 4
 Z = np.array([-3.5, -1.0, 0.5, 2.0])
@@ -103,6 +103,23 @@ def _focal_ce(z, y, alpha=1.0, gamma=2.0, eps=1e-7):
     return -(alpha * y * (1 - p).clamp(min=eps) ** gamma * torch.log_softmax(z, 0)).sum()
 
 
+CL_THR = np.array([-1.0, 0.0, 0.5, 2.0])
+CL_THR_PER_OUTPUT = CL_THR + np.array([[0.0], [0.5], [-0.5], [1.0]])
+LEVELS = np.array([0.0, 0.25, 0.75, 1.0])
+
+
+def _cumulative_logit(thr):
+    def loss(z, y):
+        c = _t(np.broadcast_to(thr, (C, len(CL_THR))))
+        c = torch.cat([torch.full((C, 1), -torch.inf, dtype=c.dtype), c, torch.full((C, 1), torch.inf, dtype=c.dtype)], 1)
+        k = torch.round(y * len(CL_THR)).long()
+        a = torch.sigmoid(z - c.gather(1, k[:, None])[:, 0])
+        b = torch.sigmoid(z - c.gather(1, k[:, None] + 1)[:, 0])
+        return -torch.log(a - b).sum()
+
+    return loss
+
+
 def _bce_pos_neg(z, y, pw, nw):
     return -(pw * y * F.logsigmoid(z) + nw * (1 - y) * F.logsigmoid(-z)).sum()
 
@@ -149,6 +166,15 @@ CASES = [
     ("sce", SCE(), "softmax", ONE_HOT, _sce, False),
     ("tversky", Tversky(), "sigmoid", MULTI, _tversky, False),
     ("focal_ce", FocalCE(), "softmax", ONE_HOT, _focal_ce, False),
+    ("cumulative_logit", CumulativeLogitLoss(4, CL_THR), "sigmoid", LEVELS, _cumulative_logit(CL_THR), False),
+    (
+        "cumulative_logit_per_output",
+        CumulativeLogitLoss(4, CL_THR_PER_OUTPUT, per_output=True),
+        "sigmoid",
+        LEVELS,
+        _cumulative_logit(CL_THR_PER_OUTPUT),
+        False,
+    ),
     # gamma=0 is plain cross-entropy, so this one has an independent library reference
     ("focal_ce_gamma0", FocalCE(gamma=0.0), "softmax", ONE_HOT, lambda z, y: F.cross_entropy(z[None], y[None], reduction="sum"), True),
 ]
@@ -214,6 +240,7 @@ ALL_LOSSES = [
     pytest.param(FocalCE(gamma=0.5), ONE_HOT, id="focal_ce_gamma0.5"),
     pytest.param(FocalCE(gamma=0.0), ONE_HOT, id="focal_ce_gamma0"),
     pytest.param(ASL(gamma_pos=0.5), MULTI, id="asl_gamma_pos0.5"),
+    pytest.param(CumulativeLogitLoss(4, CL_THR), LEVELS, id="cumulative_logit"),
 ]
 EXTREME_VOTES = [
     np.zeros(C),
@@ -232,3 +259,94 @@ def test_activation_loss_and_gradient_stay_finite_for_finite_votes(device, loss,
     tm = guided("multi", device, n_classes=C, act_loss=loss)
     y_hat, got_loss, grad = act_loss_grad(tm, votes, y)
     assert np.all(np.isfinite(y_hat)) and np.isfinite(got_loss) and np.all(np.isfinite(grad))
+
+
+def test_cumulative_logit_thresholds_from_Y_reproduce_the_level_frequencies_at_z_zero():
+    """With thresholds from `from_Y`, z = 0 gives each level its smoothed training frequency."""
+    rng = np.random.default_rng(0)
+    levels = rng.choice(5, size=(200, 3), p=[0.4, 0.3, 0.15, 0.1, 0.05])
+    loss = CumulativeLogitLoss.from_Y(4, levels / 4)
+    counts = np.bincount(levels.ravel(), minlength=5) + 0.5
+    at_least = np.concatenate([[1.0], scipy_special.expit(-loss.logit_thresholds), [0.0]])
+    assert np.all(np.diff(loss.logit_thresholds) > 0)
+    assert np.allclose(at_least[:-1] - at_least[1:], counts / counts.sum())
+
+
+def test_cumulative_logit_thresholds_must_match_n_levels():
+    with pytest.raises(AssertionError, match="n_levels = 5"):
+        CumulativeLogitLoss(5, CL_THR)
+
+
+def _kernels(tm):
+    return tm.dev.cu if is_cuda(tm) else tm.dev.lib
+
+
+MODEL_ARRAYS = ("ta_states", "clause_weights", "patch_weights", "packed_clauses")
+
+
+def test_new_logit_thresholds_recompile_on_the_next_infer_and_keep_the_model(device):
+    """Kernels recompile only when the generated loss code changed; the model arrays stay, not copied."""
+    loss = CumulativeLogitLoss(4, CL_THR)
+    tm = guided("multi", device, n_classes=C, act_loss=loss)
+    X = np.zeros((2, 4), dtype=np.uint8)
+    arrays = {name: getattr(tm.dev, name) for name in MODEL_ARRAYS}
+    kernels = _kernels(tm)
+
+    tm.infer(X)
+    assert _kernels(tm) is kernels, "recompiled without a change"
+
+    rng = np.random.default_rng(2)
+    loss.set_logit_thresholds(CumulativeLogitLoss.from_Y(4, rng.integers(0, 5, size=(300, C)) / 4).logit_thresholds)
+    tm.infer(X)
+    assert _kernels(tm) is not kernels, "new thresholds not compiled"
+
+    for name, arr in arrays.items():
+        assert getattr(tm.dev, name) is arr, f"{name} was replaced"
+    ref = float(_cumulative_logit(loss.logit_thresholds)(_t(Z), _t(LEVELS)))
+    _, got_loss, _ = act_loss_grad(tm, Z * norm(tm), LEVELS)
+    assert got_loss == pytest.approx(ref, rel=2e-4, abs=1e-5)
+
+
+def test_thresholds_edited_in_place_are_picked_up_and_checked(device):
+    loss = CumulativeLogitLoss(4, CL_THR)
+    tm = guided("multi", device, n_classes=C, act_loss=loss)
+    kernels = _kernels(tm)
+
+    loss.logit_thresholds[0] = -2.0
+    tm.dev._sync_kernels()
+    assert _kernels(tm) is not kernels
+    ref = float(_cumulative_logit(loss.logit_thresholds)(_t(Z), _t(LEVELS)))
+    _, got_loss, _ = act_loss_grad(tm, Z * norm(tm), LEVELS)
+    assert got_loss == pytest.approx(ref, rel=2e-4, abs=1e-5)
+
+    loss.logit_thresholds[0] = 5.0
+    with pytest.raises(AssertionError, match="strictly increasing"):
+        tm.dev._sync_kernels()
+
+
+def test_fit_with_force_recompile_recompiles_without_a_change(device):
+    tm = guided("multi", device, n_classes=C, act_loss=CumulativeLogitLoss(4, CL_THR))
+    X, Y = np.zeros((2, 4), dtype=np.uint8), np.tile(LEVELS, (2, 1))
+    kernels = _kernels(tm)
+    tm.fit(X, Y)
+    assert _kernels(tm) is kernels
+    tm.fit(X, Y, force_recompile=True)
+    assert _kernels(tm) is not kernels
+
+
+def test_swapping_the_loss_resizes_the_loss_sums(device):
+    """A loss with another number of `loss_sum_c` keys needs other loss sum buffers; fit still runs."""
+    tm = guided("multi", device, n_classes=C, act_loss=CumulativeLogitLoss(4, CL_THR))
+    tm.config.act_loss = Tversky()
+    tm.fit(np.zeros((2, 4), dtype=np.uint8), np.tile(LEVELS, (2, 1)))
+    n_sums = len(tm.config.act_loss.loss_sum_c)
+    assert n_sums > 1
+    assert tm.dev.buf.loss_sums.shape == (n_sums,)
+    assert tm.dev.buf.loss_sums_per_class.shape == (n_sums, C)
+
+
+def test_cumulative_logit_thresholds_must_match_per_output():
+    with pytest.raises(AssertionError, match=r"shape \(n_classes, n_levels\)"):
+        CumulativeLogitLoss(4, CL_THR, per_output=True)
+    with pytest.raises(AssertionError, match=r"shape \(n_levels,\)"):
+        CumulativeLogitLoss(4, CL_THR_PER_OUTPUT)
