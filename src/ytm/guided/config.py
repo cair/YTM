@@ -80,17 +80,23 @@ class TMConfig(BaseTMConfig):
             assert getattr(self.act_loss, name, None), f"act_loss must set {name}"
         for name in ("weights", "pos_weights", "neg_weights"):
             w = getattr(self.act_loss, name, None)
-            assert w is None or len(w) == self.n_classes, (
-                f"act_loss.{name} must have one entry per class ({self.n_classes}), got {len(w)}"
-            )
+            assert w is None or len(w) == self.n_classes, f"act_loss.{name} must have one entry per class ({self.n_classes}), got {len(w)}"
         methods = [m.lower().replace("_", "-") for m in DeltaLMethod.__members__]
         assert self.delta_l_method in methods, f"delta_l_method must be one of {methods}, got {self.delta_l_method!r}"
         if self.fb_signal is not None:
             removed = "`grad` is ignored," if self.fb_signal == "grad" else "`delta_l` is always used,"
-            warnings.warn(f"`fb_signal` is deprecated and will be removed in a future release; {removed} continuing with `delta_l`", FutureWarning, stacklevel=2)
+            warnings.warn(
+                f"`fb_signal` is deprecated and will be removed in a future release; {removed} continuing with `delta_l`",
+                FutureWarning,
+                stacklevel=2,
+            )
             self.fb_signal = None
 
         self._delta_l_method = DeltaLMethod[self.delta_l_method.upper().replace("-", "_")]
+
+        # Votes are divided by NORM before the activation: clauses per class, halved with negative clauses.
+        clauses_per_class = self._total_clauses if self.coalesced else self._total_clauses // self.n_classes
+        self._norm = clauses_per_class / (2.0 if self.negative_clauses else 1.0)
 
     def prepare_Y(self, Y: np.ndarray) -> np.ndarray:
         """Check Y and convert it to one row of targets per sample. Class labels become one-hot; targets of shape
@@ -111,6 +117,7 @@ class TMConfig(BaseTMConfig):
 {enum_to_header("DELTA_L_METHOD", DeltaLMethod)}
 
 #define DELTA_L_METHOD {self._delta_l_method.value}
+#define NORM {self._norm}f
 """
 
 

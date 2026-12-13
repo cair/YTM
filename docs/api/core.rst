@@ -46,6 +46,16 @@ Clause inspection
 
    ClauseInfo
 
+Inference outputs
+-----------------
+
+.. currentmodule:: ytm._core.inference
+
+.. autosummary::
+   :toctree: generated
+
+   Inference
+
 Helpers
 -------
 

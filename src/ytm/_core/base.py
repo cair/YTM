@@ -1,4 +1,5 @@
 import abc
+import warnings
 from dataclasses import fields
 from typing import Any
 
@@ -8,6 +9,7 @@ from .. import pbar
 from .backends.base import BaseDevice
 from .config import BaseTMConfig
 from .device_config import DeviceConfig
+from .inference import Inference
 from .info import ClauseInfo
 
 
@@ -134,6 +136,10 @@ class BaseTM(abc.ABC):
     def score(self, X: np.ndarray, force_repack: bool = False) -> np.ndarray:
         """Calculate class sums or model outputs for the given X.
 
+        .. deprecated:: 1.1.0
+            ``score`` will be removed in a future release. Use ``decision_function`` for the class sums, or
+            ``predict_proba`` for the prediction probabilities.
+
         Parameters
         ----------
         X : array-like of int, shape ``(N, *dim)`` or ``(N, prod(dim))``
@@ -147,11 +153,85 @@ class BaseTM(abc.ABC):
         ndarray of shape (N, n_classes), float32
             Output of each class.
         """
-        return self.dev.infer(self.config.prepare_X(X), force_repack)
+        warnings.warn(
+            "`score` is deprecated and will be removed in a future release; use `decision_function` or `predict_proba`.",
+            FutureWarning,
+            stacklevel=2,
+        )
+
+        return self.dev.infer(self.config.prepare_X(X), force_repack)[1]
+
+    def decision_function(self, X: np.ndarray, force_repack: bool = False) -> np.ndarray:
+        """Class sums (``v``) of each class.
+
+        Parameters
+        ----------
+        X : array-like of int, shape ``(N, *dim)`` or ``(N, prod(dim))``
+            ``N`` input samples.
+
+        force_repack : bool, default=False
+            Force repacking of all the clauses.
+
+        Returns
+        -------
+        ndarray of shape (N, n_classes), float32
+            ``v`` of each class.
+        """
+        return self.infer(X, force_repack).v
+
+    def predict_proba(self, X: np.ndarray, force_repack: bool = False) -> np.ndarray:
+        """Prediction probabilities (``y_prob``) of each class.
+
+        Parameters
+        ----------
+        X : array-like of int, shape ``(N, *dim)`` or ``(N, prod(dim))``
+            ``N`` input samples.
+
+        force_repack : bool, default=False
+            Force repacking of all the clauses.
+
+        Returns
+        -------
+        ndarray of shape (N, n_classes), float32
+            Prediction probability of each class.
+        """
+        return self.infer(X, force_repack).y_prob
+
+    def predict(self, X: np.ndarray, force_repack: bool = False) -> np.ndarray:
+        """Prediction of each sample (``y_pred``).
+
+        Parameters
+        ----------
+        X : array-like of int, shape ``(N, *dim)`` or ``(N, prod(dim))``
+            ``N`` input samples.
+
+        force_repack : bool, default=False
+            Force repacking of all the clauses.
+
+        Returns
+        -------
+        ndarray of shape (N,) or (N, n_classes)
+            Predictions.
+        """
+        return self.infer(X, force_repack).y_pred
 
     @abc.abstractmethod
-    def to_prob(self, class_sums: np.ndarray) -> np.ndarray:
-        """Convert the class sums / raw model outputs to probabilities."""
+    def infer(self, X: np.ndarray, force_repack: bool = False) -> Inference:
+        """``y_pred``, ``y_prob`` and ``v`` together from one inference pass.
+
+        Parameters
+        ----------
+        X : array-like of int, shape ``(N, *dim)`` or ``(N, prod(dim))``
+            ``N`` input samples.
+
+        force_repack : bool, default=False
+            Repack every clause first, not only the changed ones.
+
+        Returns
+        -------
+        Inference
+            Named tuple ``(y_pred, y_prob, v)``.
+        """
 
     def transform(self, X: np.ndarray, force_repack: bool = False) -> np.ndarray:
         """Clause outputs per sample: 1 where the clause fires (on any patch), else 0.

@@ -141,7 +141,7 @@ class CPUDevice(BaseDevice[BuffersT, ConfigT, np.ndarray]):
             pc.p_is_clause_synced,
         )
 
-    def _infer_batch(self, Xb: np.ndarray, bs: int) -> np.ndarray:
+    def _votes_batch(self, Xb: np.ndarray, bs: int) -> np.ndarray:
         cfg = self.config
         class_sums = np.empty((bs, cfg.n_classes), dtype=np.float32)
         class_active = np.ones(cfg.n_classes, dtype=np.uint8)

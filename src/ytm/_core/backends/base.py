@@ -204,22 +204,49 @@ class BaseDevice(abc.ABC, Generic[BuffersT, ConfigT, ArrayT]):
         return n
 
     # =========Inference============
-    def infer(self, X: np.ndarray, force_repack: bool = False) -> np.ndarray:
-        """Inference. Calculate class sums for X."""
+    def infer(self, X: np.ndarray, force_repack: bool = False) -> tuple[np.ndarray, np.ndarray]:
+        """Class sums ``v`` and prediction probabilities ``y_prob`` for X, from one pass over the batches.
+
+        Parameters
+        ----------
+        X : ndarray of shape (N, n_features)
+            Prepared inputs.
+
+        force_repack : bool, default=False
+            Force repacking of all the clauses.
+
+        Returns
+        -------
+        v : ndarray of shape (N, n_classes), float32
+            Class sums of each class.
+
+        y_prob : ndarray of shape (N, n_classes), float32
+            Prediction probabilities of each class.
+        """
         cfg = self.config
         N = X.shape[0]
         x_bytes = self._sample_bytes(X)
-        out = np.empty((N, cfg.n_classes), dtype=np.float32)
+        v = np.empty((N, cfg.n_classes), dtype=np.float32)
+        y_prob = np.empty((N, cfg.n_classes), dtype=np.float32)
+
         with self._ctx():
             self.pack_clauses(force_repack)
+
             for start, end in self._batches(N, "Infer", x_bytes + cfg._total_clauses + 2 * cfg.n_classes * 4):
                 Xb = self.xp.asarray(X[start:end], dtype=cfg._fbound_dtype)
-                out[start:end] = self._to_host(self._infer_batch(Xb, end - start))
-        return out
+                v_b, y_prob_b = self._infer_batch(Xb, end - start)
+                v[start:end] = self._to_host(v_b)
+                y_prob[start:end] = self._to_host(y_prob_b)
+
+        return v, y_prob
 
     @abc.abstractmethod
-    def _infer_batch(self, Xb: ArrayT, bs: int) -> ArrayT:
-        """Class sums of a batch of ``bs`` samples, shape (bs, n_classes)."""
+    def _infer_batch(self, Xb: ArrayT, bs: int) -> tuple[ArrayT, ArrayT]:
+        """Class sums ``v`` and prediction probabilities ``y_prob`` of a batch of ``bs`` samples, each (bs, n_classes)."""
+
+    @abc.abstractmethod
+    def _votes_batch(self, Xb: ArrayT, bs: int) -> ArrayT:
+        """Votes of a batch of ``bs`` samples, shape (bs, n_classes)."""
 
     # =========Transform============
     def transform(self, X: np.ndarray, force_repack: bool = False) -> np.ndarray:

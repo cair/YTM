@@ -2,6 +2,7 @@ from typing import Unpack
 
 import numpy as np
 
+from .._core.inference import Inference
 from .base import BaseTM
 from .config import T_Config
 
@@ -72,30 +73,27 @@ class MultiClassTM(Classifier):
         :class:`~ytm._core.device_config.DeviceConfig`.
     """
 
-    def predict(self, X: np.ndarray, clip_class_sums: bool = False, force_repack: bool = False):
-        """Predict the class of each sample: the class with the highest class sum.
+    def infer(self, X: np.ndarray, force_repack: bool = False) -> Inference:
+        """Class sums, prediction probabilities and predictions from one inference pass.
 
         Parameters
         ----------
         X : array-like of int, shape ``(N, *dim)`` or ``(N, prod(dim))``
-            Inputs, each feature within ``[feat_mins, feat_maxs]``.
-
-        clip_class_sums : bool, default=False
-            Clip the returned class sums to ``[T_min, T_max]``.
+            ``N`` input samples.
 
         force_repack : bool, default=False
-            Repack every clause first, not only the changed ones.
+            Force repacking of all the clauses.
 
         Returns
         -------
-        preds : ndarray of shape (N,)
-            Predicted class.
-
-        class_sums : ndarray of shape (N, n_classes)
-            Weighted vote sum of each class.
+        Inference
+            - ``y_pred``: predicted class, the class with the highest class sum, shape (N,)
+            - ``y_prob``: as :meth:`predict_proba`
+            - ``v``: as :meth:`decision_function`
         """
-        class_sums = self.score(X, force_repack=force_repack, clip_class_sums=clip_class_sums)
-        return np.argmax(class_sums, axis=1), class_sums
+        v, y_prob = self.dev.infer(self.config.prepare_X(X), force_repack)
+
+        return Inference(y_pred=np.argmax(v, axis=1), y_prob=y_prob, v=v)
 
     def _label_sampler(self, encoded_Y: np.ndarray, label_sampling: bool) -> np.ndarray:
         cfg = self.config
@@ -138,30 +136,52 @@ class MultiOutputTM(Classifier):
         :class:`~ytm._core.device_config.DeviceConfig`.
     """
 
-    def predict(self, X: np.ndarray, clip_class_sums: bool = False, force_repack: bool = False):
+    def infer(self, X: np.ndarray, force_repack: bool = False, decision_threshold: float | None = None) -> Inference:
+        """Class sums, prediction probabilities and predictions from one inference pass.
+
+        Parameters
+        ----------
+        X : array-like of int, shape ``(N, *dim)`` or ``(N, prod(dim))``
+            ``N`` input samples.
+
+        force_repack : bool, default=False
+            Force repacking of all the clauses.
+
+        decision_threshold : float, default=None
+            Threshold for this call. None uses the ``decision_threshold`` property.
+
+        Returns
+        -------
+        Inference
+            - ``y_pred``: predicted labels, 1 where the class sum is above ``decision_threshold``, shape (N, n_classes)
+            - ``y_prob``: as :meth:`predict_proba`
+            - ``v``: as :meth:`decision_function`
+        """
+        v, y_prob = self.dev.infer(self.config.prepare_X(X), force_repack)
+        threshold = self.decision_threshold if decision_threshold is None else decision_threshold
+
+        return Inference(y_pred=(v > threshold).astype(np.uint32), y_prob=y_prob, v=v)
+
+    def predict(self, X: np.ndarray, force_repack: bool = False, decision_threshold: float | None = None) -> np.ndarray:
         """Predict the labels of each sample: 1 where the class sum is above ``decision_threshold``.
 
         Parameters
         ----------
         X : array-like of int, shape ``(N, *dim)`` or ``(N, prod(dim))``
-            Inputs, each feature within ``[feat_mins, feat_maxs]``.
-
-        clip_class_sums : bool, default=False
-            Clip the returned class sums to ``[T_min, T_max]``.
+            ``N`` input samples.
 
         force_repack : bool, default=False
-            Repack every clause first, not only the changed ones.
+            Force repacking of all the clauses.
+
+        decision_threshold : float, default=None
+            Threshold for this call. None uses the ``decision_threshold`` property.
 
         Returns
         -------
-        preds : ndarray of shape (N, n_classes), uint32
+        ndarray of shape (N, n_classes), uint32
             Predicted labels, 0 or 1.
-
-        class_sums : ndarray of shape (N, n_classes)
-            Weighted vote sum of each label.
         """
-        class_sums = self.score(X, force_repack=force_repack, clip_class_sums=clip_class_sums)
-        return (class_sums > self.decision_threshold).astype(np.uint32), class_sums
+        return self.infer(X, force_repack, decision_threshold).y_pred
 
     def _label_sampler(self, encoded_Y: np.ndarray, label_sampling: bool) -> np.ndarray:
         cfg = self.config
@@ -178,6 +198,7 @@ class MultiOutputTM(Classifier):
 
 class BinaryTM(Classifier):
     """TM for binary classification: one output, each sample is 0 or 1.
+
 
     Defaults differ from :class:`~ytm.tm.config.TMConfig`: ``coalesced=False`` and
     ``allow_polarity_change=False``.
@@ -213,30 +234,52 @@ class BinaryTM(Classifier):
         opt.setdefault("allow_polarity_change", False)
         super().__init__(n_clauses, T, s, dim, 1, **opt)
 
-    def predict(self, X: np.ndarray, clip_class_sums: bool = False, force_repack: bool = False):
+    def infer(self, X: np.ndarray, force_repack: bool = False, decision_threshold: float | None = None) -> Inference:
+        """Class sums, prediction probabilities and predictions from one inference pass.
+
+        Parameters
+        ----------
+        X : array-like of int, shape ``(N, *dim)`` or ``(N, prod(dim))``
+            ``N`` input samples.
+
+        force_repack : bool, default=False
+            Force repacking of all the clauses.
+
+        decision_threshold : float, default=None
+            Threshold for this call. None uses the ``decision_threshold`` property.
+
+        Returns
+        -------
+        Inference
+            - ``y_pred``: predicted output, 1 where the class sum is above ``decision_threshold``, shape (N,)
+            - ``y_prob``: as :meth:`predict_proba`
+            - ``v``: as :meth:`decision_function`
+        """
+        v, y_prob = self.dev.infer(self.config.prepare_X(X), force_repack)
+        threshold = self.decision_threshold if decision_threshold is None else decision_threshold
+
+        return Inference(y_pred=(v[:, 0] > threshold).astype(np.uint32), y_prob=y_prob, v=v)
+
+    def predict(self, X: np.ndarray, force_repack: bool = False, decision_threshold: float | None = None) -> np.ndarray:
         """Predict each sample: 1 where the class sum is above ``decision_threshold``, else 0.
 
         Parameters
         ----------
         X : array-like of int, shape ``(N, *dim)`` or ``(N, prod(dim))``
-            Inputs, each feature within ``[feat_mins, feat_maxs]``.
-
-        clip_class_sums : bool, default=False
-            Clip the returned class sums to ``[T_min, T_max]``.
+            ``N`` input samples.
 
         force_repack : bool, default=False
-            Repack every clause first, not only the changed ones.
+            Force repacking of all the clauses.
+
+        decision_threshold : float, default=None
+            Threshold for this call. None uses the ``decision_threshold`` property.
 
         Returns
         -------
-        preds : ndarray of shape (N,), uint32
+        ndarray of shape (N,), uint32
             Predicted output, 0 or 1.
-
-        class_sums : ndarray of shape (N, 1)
-            Weighted vote sum.
         """
-        class_sums = self.score(X, force_repack=force_repack, clip_class_sums=clip_class_sums)
-        return (class_sums[:, 0] > self.decision_threshold).astype(np.uint32), class_sums
+        return self.infer(X, force_repack, decision_threshold).y_pred
 
     def _label_sampler(self, encoded_Y: np.ndarray, label_sampling: bool) -> np.ndarray:
         cfg = self.config

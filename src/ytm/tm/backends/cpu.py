@@ -1,6 +1,8 @@
 import pathlib
 from ctypes import c_int
 
+import numpy as np
+
 from ..._core.backends.cpu import CPUDevice as CoreCPUDevice
 from ..config import TMConfig
 from .buffers import TMFitBuffers
@@ -51,3 +53,9 @@ class CPUDevice(CoreCPUDevice[TMFitBuffers, TMConfig]):
     def _fit_update_weights(self) -> None:
         buf = self.buf
         self.lib.update_weights(buf.p_feedback_type, buf.p_t1a_t2_n, buf.p_t1a_t2_cid, self.p_clause_weights)
+
+    def _infer_batch(self, Xb: np.ndarray, bs: int) -> tuple[np.ndarray, np.ndarray]:
+        votes = self._votes_batch(Xb, bs)
+        t_min, t_max = self.config._T_min, self.config._T_max
+
+        return votes, (np.clip(votes, t_min, t_max) - t_min) / (t_max - t_min)

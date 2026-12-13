@@ -36,7 +36,7 @@ def test_feature_values_at_the_top_of_their_dtype_are_not_wrapped(device, feat_m
     set_clauses(tm, {0: [feat_max - 1]})  # `x0 > feat_max - 1`, i.e. x0 == feat_max
     set_weights(tm, [[3], [0]])
     X = np.array([[feat_max], [feat_max - 1]])
-    assert list(tm.score(X, force_repack=True)[:, 0]) == [3, 0]
+    assert list(tm.decision_function(X, force_repack=True)[:, 0]) == [3, 0]
 
 
 def test_patch_id_above_255_reaches_the_update(device):

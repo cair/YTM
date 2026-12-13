@@ -57,10 +57,10 @@ def train_model(tm, xtrain, ytrain, xtest, ytest, epochs: int, model_name: str):
             loss = tm.fit(xtrain, ytrain_std)
 
         with (test_timer := Timer()):
-            test_pred = tm.predict(xtest)[0] * sd + mu
+            test_pred = tm.predict(xtest) * sd + mu
 
         with (train_timer := Timer()):
-            train_pred = tm.predict(xtrain)[0] * sd + mu
+            train_pred = tm.predict(xtrain) * sd + mu
 
         train_log = {
             **regression_metrics(ytrain, train_pred),

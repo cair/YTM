@@ -102,8 +102,8 @@ if __name__ == "__main__":
     # Training
     for epoch in range(epochs):
         tm.fit(X_train, Y_train)
-        train_acc = (tm.predict(X_train)[0].reshape(-1) == Y_train).mean()
-        test_acc = (tm.predict(X_test)[0].reshape(-1) == Y_test).mean()
+        train_acc = (tm.predict(X_train).reshape(-1) == Y_train).mean()
+        test_acc = (tm.predict(X_test).reshape(-1) == Y_test).mean()
         print(f"{model_name} epoch {epoch + 1}/{epochs}  train acc {train_acc * 100:.2f}%  test acc {test_acc * 100:.2f}%")
 
     if show_clauses:
@@ -119,4 +119,4 @@ if __name__ == "__main__":
         # with open(save, "rb") as f:
         #     tm = pickle.load(f)
         # tm.to("cuda:0")
-        # pred, _ = tm.predict(X_test)
+        # pred = tm.predict(X_test)

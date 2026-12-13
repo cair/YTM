@@ -17,7 +17,7 @@ def test_clause_fires_only_when_every_included_literal_holds(device):
     set_clauses(tm, {0: [0, 5]})  # x0 AND NOT x1; clauses 1-3 stay empty with weight 0
     set_weights(tm, _weights((4, 2), {(0, 0): 3, (1, 0): -2}))
     X = np.array([[1, 0, 0, 0], [1, 1, 0, 0], [0, 0, 0, 0], [1, 0, 1, 1]])
-    assert np.array_equal(tm.score(X, force_repack=True), [[3, -2], [0, 0], [0, 0], [3, -2]])
+    assert np.array_equal(tm.decision_function(X, force_repack=True), [[3, -2], [0, 0], [0, 0], [3, -2]])
 
 
 def test_position_contradiction_never_fires(device):
@@ -26,7 +26,7 @@ def test_position_contradiction_never_fires(device):
     set_clauses(tm, {0: [1, 5]})  # px > 1 AND px <= 1
     set_weights(tm, [[3], [0]])
     X = np.array([[0, 1, 0, 0], [1, 1, 1, 1]]).reshape(2, 1, 4, 1)
-    assert np.array_equal(tm.score(X, force_repack=True)[:, 0], [0, 0])
+    assert np.array_equal(tm.decision_function(X, force_repack=True)[:, 0], [0, 0])
 
 
 def test_empty_clause_always_fires_and_votes_add_up(device):
@@ -34,7 +34,7 @@ def test_empty_clause_always_fires_and_votes_add_up(device):
     tm = discrete("multi", device)
     set_clauses(tm, {})
     set_weights(tm, _weights((4, 2), {(0, 0): 2, (1, 0): -1, (0, 1): -5, (1, 1): 4}))
-    assert np.array_equal(tm.score(np.zeros((3, 4), dtype=int), force_repack=True), np.tile([-3, 3], (3, 1)))
+    assert np.array_equal(tm.decision_function(np.zeros((3, 4), dtype=int), force_repack=True), np.tile([-3, 3], (3, 1)))
 
 
 def test_include_threshold_is_exactly_include_state(device):
@@ -44,9 +44,9 @@ def test_include_threshold_is_exactly_include_state(device):
     set_weights(tm, w)
     X = np.array([[0, 0, 0, 0], [1, 0, 0, 0]])
     set_clauses(tm, {})  # everything at include_state - 1: clause 0 is empty and fires for both rows
-    assert np.array_equal(tm.score(X, force_repack=True)[:, 0], [3, 3])
+    assert np.array_equal(tm.decision_function(X, force_repack=True)[:, 0], [3, 3])
     set_clauses(tm, {0: [0]})  # literal 0 at include_state: clause 0 now needs x0
-    assert np.array_equal(tm.score(X, force_repack=True)[:, 0], [0, 3])
+    assert np.array_equal(tm.decision_function(X, force_repack=True)[:, 0], [0, 3])
 
 
 def test_uncoalesced_classes_only_sum_their_own_bank(device):
@@ -54,7 +54,7 @@ def test_uncoalesced_classes_only_sum_their_own_bank(device):
     tm = discrete("multi", device, n_clauses=2, coalesced=False)
     set_clauses(tm, {})
     set_weights(tm, [[1, 2], [1, 3]])
-    assert np.array_equal(tm.score(np.zeros((1, 4), dtype=int), force_repack=True), [[2, 5]])
+    assert np.array_equal(tm.decision_function(np.zeros((1, 4), dtype=int), force_repack=True), [[2, 5]])
 
 
 def test_thermometer_literals_bound_the_value_to_an_interval(device):
@@ -63,7 +63,7 @@ def test_thermometer_literals_bound_the_value_to_an_interval(device):
     set_clauses(tm, {0: [1, 8]})
     set_weights(tm, [[3], [0]])
     X = np.array([[v, 0] for v in range(4)])
-    assert np.array_equal(tm.score(X, force_repack=True)[:, 0], [0, 0, 3, 0])
+    assert np.array_equal(tm.decision_function(X, force_repack=True)[:, 0], [0, 0, 3, 0])
 
 
 def test_conv_clause_fires_if_any_window_matches(device):
@@ -72,7 +72,7 @@ def test_conv_clause_fires_if_any_window_matches(device):
     set_clauses(tm, {0: [2]})
     set_weights(tm, [[3], [0]])
     X = np.array([[0, 1, 0, 0], [0, 0, 0, 1], [1, 0, 0, 0]]).reshape(3, 1, 4, 1)
-    assert np.array_equal(tm.score(X, force_repack=True)[:, 0], [3, 0, 3])
+    assert np.array_equal(tm.decision_function(X, force_repack=True)[:, 0], [3, 0, 3])
 
 
 def test_position_literal_restricts_which_windows_count(device):
@@ -81,7 +81,7 @@ def test_position_literal_restricts_which_windows_count(device):
     set_clauses(tm, {0: [1, 2]})
     set_weights(tm, [[3], [0]])
     X = np.array([[1, 1, 0, 1], [0, 0, 1, 0], [1, 1, 1, 0]]).reshape(3, 1, 4, 1)
-    assert np.array_equal(tm.score(X, force_repack=True)[:, 0], [0, 3, 3])
+    assert np.array_equal(tm.decision_function(X, force_repack=True)[:, 0], [0, 3, 3])
 
 
 def _reference_score(tm, X):
@@ -141,7 +141,7 @@ def test_binary_features_match_a_reference_on_random_clauses(device, dim, patch_
     X = (rng.random((50, int(np.prod(dim)))) < 0.3).astype(np.uint8)
     ref = _reference_score(tm, X)
     assert np.unique(ref).size > 3
-    np.testing.assert_array_equal(tm.score(X.reshape(50, *dim), force_repack=True), ref)
+    np.testing.assert_array_equal(tm.decision_function(X.reshape(50, *dim), force_repack=True), ref)
 
 
 def _unpack_bits(bits):

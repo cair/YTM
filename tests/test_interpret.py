@@ -67,4 +67,4 @@ def test_score_runs_when_a_single_window_is_smaller_than_the_image(device):
     """One window smaller than the image: `prepare_X` must not reshape the 64 patch bounds into the 100 pixels."""
     tm = _small_patch_tm(device)
     X = np.zeros((2, 10, 10, 1), dtype=np.uint8)
-    assert tm.score(X).shape == (2, 1)
+    assert tm.decision_function(X).shape == (2, 1)

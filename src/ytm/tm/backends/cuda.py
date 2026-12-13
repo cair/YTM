@@ -1,5 +1,6 @@
 import pathlib
 
+import cupy as cp
 import numpy as np
 
 from ..._core.backends.cuda import CUDADevice as CoreCUDADevice
@@ -63,3 +64,9 @@ class CUDADevice(CoreCUDADevice[TMFitBuffers, TMConfig]):
             self.config._total_clauses * self._warp_size,
             (buf.feedback_type, buf.t1a_t2_n, buf.t1a_t2_cid, self.clause_weights),
         )
+
+    def _infer_batch(self, Xb: cp.ndarray, bs: int) -> tuple[cp.ndarray, cp.ndarray]:
+        votes = self._votes_batch(Xb, bs)
+        t_min, t_max = self.config._T_min, self.config._T_max
+
+        return votes, (cp.clip(votes, t_min, t_max) - t_min) / (t_max - t_min)

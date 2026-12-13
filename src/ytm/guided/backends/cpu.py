@@ -65,8 +65,9 @@ class CPUDevice(CoreCPUDevice[GuidedFitBuffers, TMConfig]):
         buf = self.buf
         self.lib.update_weights(buf.p_grad, c_float(buf.lr), buf.p_clause_output, buf.p_clause_drop_mask, self.p_clause_weights)
 
-    def _infer_batch(self, Xb: np.ndarray, bs: int) -> np.ndarray:
-        votes = super()._infer_batch(Xb, bs)
-        y_hat = np.empty_like(votes)
-        self.lib.votes_activation_batch(votes.ctypes.data_as(float_p), c_int(bs), y_hat.ctypes.data_as(float_p))
-        return y_hat
+    def _infer_batch(self, Xb: np.ndarray, bs: int) -> tuple[np.ndarray, np.ndarray]:
+        votes = self._votes_batch(Xb, bs)
+        y_prob = np.empty_like(votes)
+        self.lib.votes_activation_batch(votes.ctypes.data_as(float_p), c_int(bs), y_prob.ctypes.data_as(float_p))
+
+        return votes / np.float32(self.config._norm), y_prob

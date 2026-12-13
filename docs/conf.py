@@ -24,6 +24,9 @@ autodoc_default_options = {"members": True, "inherited-members": True, "show-inh
 autodoc_mock_imports = ["cupy", "pynvml"]
 autodoc_preserve_defaults = True
 numpydoc_show_class_members = False
+numpydoc_xref_param_type = True
+numpydoc_xref_aliases = {"Inference": "ytm._core.inference.Inference", "ndarray": "numpy.ndarray"}
+numpydoc_xref_ignore = "all"
 intersphinx_mapping = {
     "python": ("https://docs.python.org/3", None),
     "numpy": ("https://numpy.org/doc/stable", None),

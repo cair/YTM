@@ -42,10 +42,10 @@ def train_model(tm, xtrain, ytrain, xtest, ytest, epochs: int, model_name: str):
             loss = tm.fit(xtrain, ytrain)
 
         with (test_timer := Timer()):
-            test_pred, _ = tm.predict(xtest)
+            test_pred = tm.predict(xtest)
 
         with (train_timer := Timer()):
-            train_pred, _ = tm.predict(xtrain)
+            train_pred = tm.predict(xtrain)
 
         train_log = {
             "Acc": f"{(train_pred == ytrain).mean() * 100:.2f}%",

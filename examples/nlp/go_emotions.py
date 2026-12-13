@@ -84,17 +84,17 @@ def train_model(tm, xtrain, ytrain, xtest, ytest, epochs: int, clause_drop_p: fl
             loss = tm.fit(xtrain, ytrain, clause_drop_p=clause_drop_p)
 
         with (test_timer := Timer()):
-            test_pred, test_scores = tm.predict(xtest)
+            test_pred, test_prob, _ = tm.infer(xtest)
 
         with (train_timer := Timer()):
-            train_pred, train_scores = tm.predict(xtrain)
+            train_pred, train_prob, _ = tm.infer(xtrain)
 
         train_log = {
-            **multilabel_metrics(ytrain, train_pred, tm.to_prob(train_scores)),
+            **multilabel_metrics(ytrain, train_pred, train_prob),
             "Eval Time": f"{train_timer.elapsed:.2f}s",
             "Fit Time": f"{fit_timer.elapsed:.2f}s",
         }
-        test_log = {**multilabel_metrics(ytest, test_pred, tm.to_prob(test_scores)), "Eval Time": f"{test_timer.elapsed:.2f}s"}
+        test_log = {**multilabel_metrics(ytest, test_pred, test_prob), "Eval Time": f"{test_timer.elapsed:.2f}s"}
 
         if loss is not None:  # Only loss-guided TM returns loss
             train_log["Loss"] = f"{loss:.4f}"

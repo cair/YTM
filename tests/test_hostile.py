@@ -34,7 +34,7 @@ def test_extreme_T_keeps_probabilities_and_state_in_bounds(device, T):
     tm.fit(X, Y)
     _assert_sane(tm)
     # At T=1e39 the run is dead by design (T_MAX -> inf, prob NaN, no feedback): this only proves nothing non-finite leaked out.
-    assert np.all(np.isfinite(tm.score(X)))
+    assert np.all(np.isfinite(tm.decision_function(X)))
 
 
 @pytest.mark.parametrize("s", [1.0, 1e30])
@@ -113,9 +113,9 @@ def test_scoring_does_not_depend_on_batch_size(device, batch_size, monkeypatch):
     set_clauses(tm, {0: [0], 1: [1, 6], 2: [2], 5: [3]})
     set_weights(tm, np.arange(16, dtype=np.float32).reshape(8, 2) - 5)
     X = np.random.default_rng(3).integers(0, 2, (7, 4))
-    whole = tm.score(X, force_repack=True)
+    whole = tm.decision_function(X, force_repack=True)
     monkeypatch.setattr(tm.dev, "_chunk_size", lambda N, bytes_per_smp: batch_size)
-    assert np.array_equal(tm.score(X, force_repack=True), whole)
+    assert np.array_equal(tm.decision_function(X, force_repack=True), whole)
 
 
 @pytest.mark.parametrize("n_clauses", [1, 2, 3])
@@ -125,7 +125,7 @@ def test_tiny_clause_counts_train_and_score(device, n_clauses):
     X, Y = _xy()
     tm.fit(X, Y)
     _assert_sane(tm)
-    assert tm.score(X).shape == (30, 2)
+    assert tm.decision_function(X).shape == (30, 2)
 
 
 def test_class_without_positive_samples_trains(device):
@@ -144,4 +144,4 @@ def test_more_threads_than_clauses_gives_the_same_scores():
         set_clauses(tm, {0: [0], 1: [1]})
         set_weights(tm, [[1, 2], [3, 4]])
     X = np.random.default_rng(1).integers(0, 2, (9, 4))
-    assert np.array_equal(a.score(X, force_repack=True), b.score(X, force_repack=True))
+    assert np.array_equal(a.decision_function(X, force_repack=True), b.decision_function(X, force_repack=True))

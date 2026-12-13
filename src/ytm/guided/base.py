@@ -46,7 +46,3 @@ class BaseTM(CoreBaseTM):
 
     def post_epoch(self) -> float:
         return float(self._loss_sum) / self.dev.buf.N
-
-    def to_prob(self, class_sums: np.ndarray) -> np.ndarray:
-        """No-op, simply returns the activated class sums (``class_sums``) as is."""
-        return class_sums

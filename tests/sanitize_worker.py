@@ -34,7 +34,7 @@ def main() -> None:
         tm.fit(X, Y)
     tm.dev._chunk_size = lambda N, bytes_per_smp: 3
     tm.predict(X)
-    tm.score(X)
+    tm.decision_function(X)
     tm.wac(X, target, +1)
     for c in range(cfg.n_classes):
         tm.wic(c, +1)

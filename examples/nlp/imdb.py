@@ -46,10 +46,10 @@ def train_model(tm, xtrain, ytrain, xtest, ytest, epochs: int, clause_drop_p: fl
             loss = tm.fit(xtrain, ytrain, clause_drop_p=clause_drop_p)
 
         with (test_timer := Timer()):
-            test_pred, _ = tm.predict(xtest)
+            test_pred = tm.predict(xtest)
 
         with (train_timer := Timer()):
-            train_pred, _ = tm.predict(xtrain)
+            train_pred = tm.predict(xtrain)
 
         train_log = {
             "Acc": f"{(train_pred.reshape(-1) == ytrain).mean() * 100:.4f}%",

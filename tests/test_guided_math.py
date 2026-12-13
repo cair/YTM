@@ -42,7 +42,7 @@ def test_model_score_applies_the_activation(device):
     w[0, :] = Z * 2.0
     set_weights(tm, w)
     X = np.zeros((1, 4), dtype=int)
-    assert np.allclose(tm.score(X, force_repack=True), [scipy_special.softmax(Z)], atol=1e-6)
+    assert np.allclose(tm.predict_proba(X, force_repack=True), [scipy_special.softmax(Z)], atol=1e-6)
 
 
 def test_custom_activation(device):
@@ -57,7 +57,7 @@ def test_custom_activation(device):
     w = np.zeros((4, C), dtype=np.float32)
     w[0, :] = Z * 2.0
     set_weights(tm, w)
-    assert np.allclose(tm.score(np.zeros((1, 4), dtype=int), force_repack=True), [np.tanh(Z)], atol=1e-6)
+    assert np.allclose(tm.predict_proba(np.zeros((1, 4), dtype=int), force_repack=True), [np.tanh(Z)], atol=1e-6)
 
 
 def test_custom_normalized_activation(device):
@@ -73,7 +73,7 @@ def test_custom_normalized_activation(device):
     w = np.zeros((4, C), dtype=np.float32)
     w[0, :] = Z * 2.0
     set_weights(tm, w)
-    assert np.allclose(tm.score(np.zeros((1, 4), dtype=int), force_repack=True), [Z**2 / (Z**2).sum()], atol=1e-6)
+    assert np.allclose(tm.predict_proba(np.zeros((1, 4), dtype=int), force_repack=True), [Z**2 / (Z**2).sum()], atol=1e-6)
 
 
 def _t(a):

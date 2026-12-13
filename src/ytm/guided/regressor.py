@@ -2,6 +2,7 @@ from typing import Unpack
 
 import numpy as np
 
+from .._core.inference import Inference
 from .backends.act_loss import MSE
 from .base import BaseTM
 from .config import T_Config
@@ -77,24 +78,29 @@ class RegressionTM(BaseTM):
         lambda_ = cfg.lambda_ if lambda_ is None else lambda_
         return self.fit_epoch(cfg.prepare_X(X), Y, clause_drop_p, shuffle, lr=lr, lambda_=lambda_)
 
-    def predict(self, X: np.ndarray, force_repack: bool = False):
-        """Predict the target of each sample: the activated output.
+    def predict_proba(self, X: np.ndarray, force_repack: bool = False) -> np.ndarray:
+        """Not Implemented"""
+        raise NotImplementedError("Regressors have no prediction probabilities.")
+
+    def infer(self, X: np.ndarray, force_repack: bool = False) -> Inference:
+        """Class sums and predictions from one inference pass.
 
         Parameters
         ----------
         X : array-like of int, shape ``(N, *dim)`` or ``(N, prod(dim))``
-            Inputs, each feature within ``[feat_mins, feat_maxs]``.
+            ``N`` input samples.
 
         force_repack : bool, default=False
-            Repack every clause first, not only the changed ones.
+            Force repacking of all the clauses.
 
         Returns
         -------
-        preds : ndarray of shape (N,)
-            Predicted targets.
-
-        class_sums : ndarray of shape (N, 1)
-            Activated output, the same values as ``preds``.
+        Inference
+            - ``y_pred``: predicted target, the output of the activation, shape (N,)
+            - ``y_prob``: None, a regressor has no prediction probabilities
+            - ``v``: as :meth:`decision_function`
         """
-        class_sums = self.score(X, force_repack=force_repack)
-        return class_sums[:, 0], class_sums
+        v, y_prob = self.dev.infer(self.config.prepare_X(X), force_repack)
+
+        # For a regressor, the output of the activation is the prediction itself.
+        return Inference(y_pred=y_prob[:, 0], y_prob=None, v=v)

@@ -42,7 +42,7 @@ def test_predictions_survive_a_round_trip(device, make, clone):
     """A trained model, not a fresh one: an untrained one hides anything that confuses initial arrays with loaded ones."""
     tm, X = _trained(make, device)
     back = pickle.loads(pickle.dumps(tm)) if clone is pickle else copy.deepcopy(tm)
-    assert np.array_equal(back.predict(X)[0], tm.predict(X)[0])
+    assert np.array_equal(back.predict(X), tm.predict(X))
 
 
 def test_the_c_side_sees_the_loaded_arrays():
@@ -57,11 +57,11 @@ def test_the_c_side_sees_the_loaded_arrays():
 def test_predictions_survive_a_device_move():
     """`to("cpu:2")` rebuilds the device and loads the state; predictions must not change."""
     tm, X = _trained(_discrete, "cpu:1")
-    before = tm.predict(X)[0]
+    before = tm.predict(X)
     moved = pickle.loads(pickle.dumps(tm))
     moved.to("cpu:2")
     assert moved.device_config.device == "cpu:2"
-    assert np.array_equal(moved.predict(X)[0], before)
+    assert np.array_equal(moved.predict(X), before)
 
 
 @pytest.mark.skipif("cuda" not in DEVICES, reason="no usable cuda device")
@@ -70,8 +70,8 @@ def test_cpu_and_cuda_agree_on_the_same_state():
     tm, X = _trained(_discrete, "cpu:1")
     on_gpu = pickle.loads(pickle.dumps(tm))
     on_gpu.to("cuda")
-    assert np.allclose(on_gpu.score(X), tm.score(X), atol=1e-4)
-    assert np.array_equal(on_gpu.predict(X)[0], tm.predict(X)[0])
+    assert np.allclose(on_gpu.decision_function(X), tm.decision_function(X), atol=1e-4)
+    assert np.array_equal(on_gpu.predict(X), tm.predict(X))
 
 
 def test_a_reloaded_model_continues_its_rng_instead_of_replaying():
@@ -92,13 +92,13 @@ def test_loading_state_invalidates_the_packed_clauses(device):
     set_weights(tm, np.array([[3, 0], [0, 0], [0, 0], [0, 0]]))
     set_clauses(tm, {0: [0]})
     X = np.array([[1, 0, 0, 0]])
-    assert tm.score(X)[0, 0] == 3  # packs the clause "x0"
+    assert tm.decision_function(X)[0, 0] == 3  # packs the clause "x0"
     state = tm.dev.get_state_dict()
     state["ta_states"] = state["ta_states"].copy()
     state["ta_states"][0, :] = tm.config._include_state - 1
     state["ta_states"][0, 1] = tm.config._include_state  # now the clause is "x1"
     tm.dev.load_state_dict(state)
-    assert tm.score(X)[0, 0] == 0  # no force_repack: the load itself must have invalidated the pack
+    assert tm.decision_function(X)[0, 0] == 0  # no force_repack: the load itself must have invalidated the pack
 
 
 def test_set_ta_states_helper_invalidates_the_pack(device):
@@ -107,9 +107,9 @@ def test_set_ta_states_helper_invalidates_the_pack(device):
     set_weights(tm, np.array([[3, 0], [0, 0], [0, 0], [0, 0]]))
     set_clauses(tm, {0: [0]})
     X = np.array([[0, 0, 0, 0]])
-    assert tm.score(X)[0, 0] == 0
+    assert tm.decision_function(X)[0, 0] == 0
     set_clauses(tm, {})
-    assert tm.score(X)[0, 0] == 3
+    assert tm.decision_function(X)[0, 0] == 3
 
 
 @pytest.mark.parametrize("make", [_discrete, _guided], ids=["discrete", "guided"])
@@ -132,9 +132,9 @@ def test_chunked_fit_matches_whole_fit(device, make, chunk, monkeypatch):
 def test_auto_batched_inference_matches_one_batch(device, make, monkeypatch):
     tm, X = _trained(make, device)
     target = np.zeros(X.shape[0], dtype=np.int32)
-    whole = (tm.score(X), tm.transform(X), tm.transform_patchwise(X), tm.wac(X, target, +1))
+    whole = (tm.decision_function(X), tm.transform(X), tm.transform_patchwise(X), tm.wac(X, target, +1))
     monkeypatch.setattr(tm.dev, "_chunk_size", lambda N, bytes_per_smp: 7)
-    batched = (tm.score(X), tm.transform(X), tm.transform_patchwise(X), tm.wac(X, target, +1))
+    batched = (tm.decision_function(X), tm.transform(X), tm.transform_patchwise(X), tm.wac(X, target, +1))
     for a, b in zip(whole, batched, strict=True):
         np.testing.assert_array_equal(a, b)
 

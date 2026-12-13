@@ -212,7 +212,7 @@ class CUDADevice(BaseDevice[BuffersT, ConfigT, cp.ndarray]):
             ),
         )
 
-    def _infer_batch(self, Xb: cp.ndarray, bs: int) -> cp.ndarray:
+    def _votes_batch(self, Xb: cp.ndarray, bs: int) -> cp.ndarray:
         class_sums = cp.zeros((bs, self.config.n_classes), dtype=np.float32)
         class_active = cp.ones(self.config.n_classes, dtype=np.uint8)
         self._vote_sum(self._clause_outputs(Xb, bs), bs, class_sums, class_active)

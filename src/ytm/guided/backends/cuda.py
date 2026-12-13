@@ -73,8 +73,9 @@ class CUDADevice(CoreCUDADevice[GuidedFitBuffers, TMConfig]):
             (buf.grad, np.float32(buf.lr), buf.clause_output, buf.clause_drop_mask, self.clause_weights),
         )
 
-    def _infer_batch(self, Xb: cp.ndarray, bs: int) -> cp.ndarray:
-        votes = super()._infer_batch(Xb, bs)
-        y_hat = cp.empty_like(votes)
-        self.cu.votes_activation_batch(bs * self._warp_size, (votes, np.int32(bs), y_hat))
-        return y_hat
+    def _infer_batch(self, Xb: cp.ndarray, bs: int) -> tuple[cp.ndarray, cp.ndarray]:
+        votes = self._votes_batch(Xb, bs)
+        y_prob = cp.empty_like(votes)
+        self.cu.votes_activation_batch(bs * self._warp_size, (votes, np.int32(bs), y_prob))
+
+        return votes / np.float32(self.config._norm), y_prob

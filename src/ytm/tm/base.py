@@ -1,3 +1,4 @@
+import warnings
 from typing import cast
 
 import numpy as np
@@ -54,6 +55,9 @@ class BaseTM(CoreBaseTM):
     def score(self, X: np.ndarray, force_repack: bool = False, clip_class_sums: bool = False) -> np.ndarray:
         """Calculate class sums for the given X.
 
+        .. deprecated:: 1.1.0
+            ``score`` will be removed in a future release. Use ``decision_function``.
+
         Parameters
         ----------
         X : array-like of int, shape ``(N, *dim)`` or ``(N, prod(dim))``
@@ -70,15 +74,36 @@ class BaseTM(CoreBaseTM):
         ndarray of shape (N, n_classes), float32
             Class sums.
         """
-        class_sums = super().score(X, force_repack)
-        if clip_class_sums:
-            class_sums = np.clip(class_sums, self.config._T_min, self.config._T_max)
-        return class_sums
+        warnings.warn(
+            "`score` is deprecated and will be removed in a future release; use `decision_function`.",
+            FutureWarning,
+            stacklevel=2,
+        )
 
-    def to_prob(self, class_sums: np.ndarray) -> np.ndarray:
-        """Convert the class sums to probabilities.
+        return self.decision_function(X, force_repack, clip=clip_class_sums)
 
-        ``(clip(class_sums, T_min, T_max) - T_min) / (T_max - T_min)``
+    def decision_function(self, X: np.ndarray, force_repack: bool = False, clip: bool = False) -> np.ndarray:
+        """Class sums (``v``) of each class.
+
+        Parameters
+        ----------
+        X : array-like of int, shape ``(N, *dim)`` or ``(N, prod(dim))``
+            ``N`` input samples.
+
+        force_repack : bool, default=False
+            Force repacking of all the clauses.
+
+        clip : bool, default=False
+            Clip the class sums to ``[T_min, T_max]``.
+
+        Returns
+        -------
+        ndarray of shape (N, n_classes), float32
+            ``v`` of each class.
         """
-        t_min, t_max = self.config._T_min, self.config._T_max
-        return (np.clip(class_sums, t_min, t_max) - t_min) / (t_max - t_min)
+        v = super().decision_function(X, force_repack)
+
+        if clip:
+            v = np.clip(v, self.config._T_min, self.config._T_max)
+
+        return v

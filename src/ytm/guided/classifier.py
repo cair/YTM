@@ -2,6 +2,7 @@ from typing import Unpack
 
 import numpy as np
 
+from .._core.inference import Inference
 from .backends.act_loss import SigmoidBCE, SoftmaxCE
 from .base import BaseTM
 from .config import T_Config
@@ -81,27 +82,27 @@ class MultiClassTM(Classifier):
         opt.setdefault("act_loss", SoftmaxCE())
         super().__init__(n_clauses, s, dim, n_classes, **opt)
 
-    def predict(self, X: np.ndarray, force_repack: bool = False):
-        """Predict the class of each sample: the class with the highest activated output.
+    def infer(self, X: np.ndarray, force_repack: bool = False) -> Inference:
+        """Class sums, prediction probabilities and predictions from one inference pass.
 
         Parameters
         ----------
         X : array-like of int, shape ``(N, *dim)`` or ``(N, prod(dim))``
-            Inputs, each feature within ``[feat_mins, feat_maxs]``.
+            ``N`` input samples.
 
         force_repack : bool, default=False
-            Repack every clause first, not only the changed ones.
+            Force repacking of all the clauses.
 
         Returns
         -------
-        preds : ndarray of shape (N,)
-            Predicted class.
-
-        class_sums : ndarray of shape (N, n_classes)
-            Activated output of each class.
+        Inference
+            - ``y_pred``: predicted class, the class with the highest prediction probability, shape (N,)
+            - ``y_prob``: as :meth:`predict_proba`
+            - ``v``: as :meth:`decision_function`
         """
-        class_sums = self.score(X, force_repack=force_repack)
-        return np.argmax(class_sums, axis=1), class_sums
+        v, y_prob = self.dev.infer(self.config.prepare_X(X), force_repack)
+
+        return Inference(y_pred=np.argmax(y_prob, axis=1), y_prob=y_prob, v=v)
 
 
 class MultiOutputTM(Classifier):
@@ -132,33 +133,53 @@ class MultiOutputTM(Classifier):
         opt.setdefault("act_loss", SigmoidBCE())
         super().__init__(n_clauses, s, dim, n_classes, **opt)
 
-    def predict(self, X: np.ndarray, force_repack: bool = False, decision_threshold: float | None = None):
-        """Predict the labels of each sample: 1 where the activated output is above ``decision_threshold``.
+    def infer(self, X: np.ndarray, force_repack: bool = False, decision_threshold: float | None = None) -> Inference:
+        """Class sums, prediction probabilities and predictions from one inference pass.
 
         Parameters
         ----------
         X : array-like of int, shape ``(N, *dim)`` or ``(N, prod(dim))``
-            Inputs, each feature within ``[feat_mins, feat_maxs]``.
+            ``N`` input samples.
 
         force_repack : bool, default=False
-            Repack every clause first, not only the changed ones.
+            Force repacking of all the clauses.
 
         decision_threshold : float, default=None
-            Threshold for the prediction decision. Optional. If None, then ``act_loss.decision_threshold`` is used.
+            Threshold for this call. None uses ``act_loss.decision_threshold``.
 
         Returns
         -------
-        preds : ndarray of shape (N, n_classes)
-            Predicted labels, 0 or 1 as uint32. The activated outputs themselves when
-            ``decision_threshold`` is None.
-
-        class_sums : ndarray of shape (N, n_classes)
-            Activated output of each label.
+        Inference
+            - ``y_pred``: predicted labels, 1 where the prediction probability is above ``decision_threshold``, shape (N, n_classes); the prediction probabilities when no threshold is set
+            - ``y_prob``: as :meth:`predict_proba`
+            - ``v``: as :meth:`decision_function`
         """
-        class_sums = self.score(X, force_repack=force_repack)
+        v, y_prob = self.dev.infer(self.config.prepare_X(X), force_repack)
         threshold = self.config.act_loss.decision_threshold if decision_threshold is None else decision_threshold
-        preds = class_sums if threshold is None else (class_sums > threshold).astype(np.uint32)
-        return preds, class_sums
+        y_pred = y_prob if threshold is None else (y_prob > threshold).astype(np.uint32)
+
+        return Inference(y_pred=y_pred, y_prob=y_prob, v=v)
+
+    def predict(self, X: np.ndarray, force_repack: bool = False, decision_threshold: float | None = None) -> np.ndarray:
+        """Predict the labels of each sample: 1 where the prediction probability is above ``decision_threshold``.
+
+        Parameters
+        ----------
+        X : array-like of int, shape ``(N, *dim)`` or ``(N, prod(dim))``
+            ``N`` input samples.
+
+        force_repack : bool, default=False
+            Force repacking of all the clauses.
+
+        decision_threshold : float, default=None
+            Threshold for this call. None uses ``act_loss.decision_threshold``.
+
+        Returns
+        -------
+        ndarray of shape (N, n_classes)
+            Predicted labels, 0 or 1 as uint32. The prediction probabilities when no threshold is set.
+        """
+        return self.infer(X, force_repack, decision_threshold).y_pred
 
 
 class BinaryTM(Classifier):
@@ -188,30 +209,50 @@ class BinaryTM(Classifier):
         opt.setdefault("coalesced", False)
         super().__init__(n_clauses, s, dim, 1, **opt)
 
-    def predict(self, X: np.ndarray, force_repack: bool = False, decision_threshold: float | None = None):
-        """Predict each sample: 1 where the activated output is above ``decision_threshold``, else 0.
+    def infer(self, X: np.ndarray, force_repack: bool = False, decision_threshold: float | None = None) -> Inference:
+        """Class sums, prediction probabilities and predictions from one inference pass.
 
         Parameters
         ----------
         X : array-like of int, shape ``(N, *dim)`` or ``(N, prod(dim))``
-            Inputs, each feature within ``[feat_mins, feat_maxs]``.
+            ``N`` input samples.
 
         force_repack : bool, default=False
-            Repack every clause first, not only the changed ones.
+            Force repacking of all the clauses.
 
         decision_threshold : float, default=None
-            Threshold for the prediction decision. Optional. If None, then ``act_loss.decision_threshold`` is used.
+            Threshold for this call. None uses ``act_loss.decision_threshold``.
 
         Returns
         -------
-        preds : ndarray of shape (N,)
-            Predicted output, 0 or 1 as uint32. The activated output itself when
-            ``decision_threshold`` is None.
-
-        class_sums : ndarray of shape (N, 1)
-            Activated output.
+        Inference
+            - ``y_pred``: predicted output, 1 where the prediction probability is above ``decision_threshold``, shape (N,); the prediction probability when no threshold is set
+            - ``y_prob``: as :meth:`predict_proba`
+            - ``v``: as :meth:`decision_function`
         """
-        class_sums = self.score(X, force_repack=force_repack)
+        v, y_prob = self.dev.infer(self.config.prepare_X(X), force_repack)
         threshold = self.config.act_loss.decision_threshold if decision_threshold is None else decision_threshold
-        preds = class_sums[:, 0] if threshold is None else (class_sums[:, 0] > threshold).astype(np.uint32)
-        return preds, class_sums
+        y_pred = y_prob[:, 0] if threshold is None else (y_prob[:, 0] > threshold).astype(np.uint32)
+
+        return Inference(y_pred=y_pred, y_prob=y_prob, v=v)
+
+    def predict(self, X: np.ndarray, force_repack: bool = False, decision_threshold: float | None = None) -> np.ndarray:
+        """Predict each sample: 1 where the prediction probability is above ``decision_threshold``, else 0.
+
+        Parameters
+        ----------
+        X : array-like of int, shape ``(N, *dim)`` or ``(N, prod(dim))``
+            ``N`` input samples.
+
+        force_repack : bool, default=False
+            Force repacking of all the clauses.
+
+        decision_threshold : float, default=None
+            Threshold for this call. None uses ``act_loss.decision_threshold``.
+
+        Returns
+        -------
+        ndarray of shape (N,)
+            Predicted output, 0 or 1 as uint32. The prediction probability when no threshold is set.
+        """
+        return self.infer(X, force_repack, decision_threshold).y_pred

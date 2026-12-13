@@ -1,9 +1,8 @@
 #ifdef IS_NEOVIM_CLANGD_ENV
 #include "../../_core/backends/common.h"
 #include "../../_core/backends/cpu.h"
+#define NORM 1.0f
 #endif
-
-#define NORM ((float)CLAUSES_PER_CLASS / (NEGATIVE_CLAUSES ? 2.0f : 1.0f))
 
 INLINE_FN float softplusf(float x) { return fmaxf(x, 0.0f) + log1pf(expf(-fabsf(x))); }
 

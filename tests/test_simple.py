@@ -34,7 +34,7 @@ def test_score_matches_ytm_with_the_same_state(device, patch_dim, coalesced, fla
     _copy_state(ref, sim)
 
     X = np.random.default_rng(1).integers(0, 2, size=(200, 4, 4), dtype=np.uint32)
-    np.testing.assert_array_equal(sim.score(X), ref.score(X.reshape(-1, 4, 4, 1)))
+    np.testing.assert_array_equal(sim.score(X), ref.decision_function(X.reshape(-1, 4, 4, 1)))
 
 
 def test_regression_predict_matches_ytm_with_the_same_state(device):
@@ -44,7 +44,7 @@ def test_regression_predict_matches_ytm_with_the_same_state(device):
 
     X = np.random.default_rng(1).integers(0, 2, size=(200, 16), dtype=np.uint32)
     sim_preds, sim_cs = sim.predict(X)
-    ref_preds, ref_cs = ref.predict(X)
+    ref_preds, ref_cs = ref.predict(X), ref.decision_function(X, clip=True)
     np.testing.assert_array_equal(sim_cs, ref_cs)
     np.testing.assert_allclose(sim_preds, ref_preds, rtol=1e-6)
 

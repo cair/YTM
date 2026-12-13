@@ -2,6 +2,7 @@ from typing import Unpack, cast
 
 import numpy as np
 
+from .._core.inference import Inference
 from .base import BaseTM
 from .config import RegressionConfig, T_Config
 
@@ -86,29 +87,32 @@ class RegressionTM(BaseTM):
         lo, hi = self.config.y_range
         return ((Y - lo) / (hi - lo)).astype(np.float32) * self.config._T_max
 
-    def predict(self, X: np.ndarray, clip_class_sums: bool = True, force_repack: bool = False):
-        """Predict the target of each sample: the class sum scaled from ``[0, T]`` back to ``y_range``.
+    def predict_proba(self, X: np.ndarray, force_repack: bool = False) -> np.ndarray:
+        """Not Implemented."""
+        raise NotImplementedError("Regressors have no prediction probabilities.")
+
+    def infer(self, X: np.ndarray, force_repack: bool = False) -> Inference:
+        """Class sums and predictions from one inference pass.
 
         Parameters
         ----------
         X : array-like of int, shape ``(N, *dim)`` or ``(N, prod(dim))``
-            Inputs, each feature within ``[feat_mins, feat_maxs]``.
-
-        clip_class_sums : bool, default=True
-            Clip class sums to ``[0, T]`` before scaling, so predictions stay within ``y_range``.
+            ``N`` input samples.
 
         force_repack : bool, default=False
-            Repack every clause first, not only the changed ones.
+            Force repacking of all the clauses.
 
         Returns
         -------
-        preds : ndarray of shape (N,)
-            Predicted targets.
-
-        class_sums : ndarray of shape (N, 1)
-            Weighted vote sum.
+        Inference
+            - ``y_pred``: predicted target, the class sum scaled from ``[0, T]`` back to ``y_range``, shape (N,)
+            - ``y_prob``: None, a regressor has no prediction probabilities
+            - ``v``: as :meth:`decision_function`
         """
+        v, _ = self.dev.infer(self.config.prepare_X(X), force_repack)
+
+        # Class sums are clipped to [0, T] so that the predictions stay within y_range.
         lo, hi = self.config.y_range
-        class_sums = self.score(X, force_repack=force_repack, clip_class_sums=clip_class_sums)
-        preds = (class_sums[:, 0] / self.config._T_max) * (hi - lo) + lo
-        return preds, class_sums
+        class_sums = np.clip(v[:, 0], self.config._T_min, self.config._T_max)
+
+        return Inference(y_pred=(class_sums / self.config._T_max) * (hi - lo) + lo, y_prob=None, v=v)
