@@ -5,11 +5,12 @@ saved without a ``version`` key was saved by ytm 1.0.x or older. Steps for one m
 major version, then removed. ytm 2.0 drops the steps that upgrade models saved by 1.x.
 """
 
-import importlib.metadata
 import inspect
 import warnings
 
 import numpy as np
+
+from . import __version__
 
 
 def _release(version: str) -> tuple[int, ...]:
@@ -42,7 +43,12 @@ def _to_1_1_0(state: dict) -> None:
     cfg, params = state["config"], state["params"]
 
     # Clause weights became clause-major: (n_classes, n_clauses) to (n_clauses, n_classes).
-    params["clause_weights"] = np.ascontiguousarray(np.asarray(params["clause_weights"]).T)
+    weights = np.asarray(params["clause_weights"])
+    n_classes = cfg["n_classes"]
+    is_clause_major = weights.shape[-1] == n_classes and weights.shape[0] != n_classes
+
+    if not is_clause_major:
+        params["clause_weights"] = np.ascontiguousarray(weights.T)
 
     # guided: fb_signal is ignored, and ActLoss is now defined with C expressions.
     cfg.pop("fb_signal", None)
@@ -55,7 +61,7 @@ _STEPS = [("1.1.0", _to_1_1_0)]
 
 def migrate_state(state: dict) -> dict:
     """Upgrade ``state`` (from ``BaseTM.__getstate__``) in place to the current ytm version, and return it."""
-    current = importlib.metadata.version("ytm")
+    current = __version__
     saved = state.get("version", "1.0")
 
     if _release(saved) > _release(current):

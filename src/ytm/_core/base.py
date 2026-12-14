@@ -1,5 +1,4 @@
 import abc
-import importlib.metadata
 import inspect
 import warnings
 from dataclasses import fields
@@ -7,7 +6,7 @@ from typing import Any
 
 import numpy as np
 
-from .. import pbar
+from .. import __version__, pbar
 from .._compat import migrate_state
 from .backends.base import BaseDevice
 from .config import BaseTMConfig
@@ -88,7 +87,7 @@ class BaseTM(abc.ABC):
         the ytm version that saved the model."""
         cfg = self.config
         return {
-            "version": importlib.metadata.version("ytm"),
+            "version": __version__,
             "config": {f.name: getattr(cfg, f.name) for f in fields(cfg) if f.init and f.name != "ta_init"},
             "params": self.dev.get_state_dict(),
         }

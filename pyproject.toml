@@ -8,11 +8,14 @@ dependencies = [
 ]
 name = "YTM"
 requires-python = ">=3.11"
-version = "1.1.0.dev0"
+dynamic = ["version"]
 
 [build-system]
 build-backend = "hatchling.build"
 requires = ["hatchling"]
+
+[tool.hatch.version]
+path = "src/ytm/__init__.py"
 
 # Extras
 [project.optional-dependencies]

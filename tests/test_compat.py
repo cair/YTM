@@ -1,12 +1,12 @@
 """Models pickled by older ytm versions load with the same outputs."""
 
-import importlib.metadata
 import pickle
 from pathlib import Path
 
 import numpy as np
 import pytest
 
+import ytm
 from ytm._compat import _rebuild_act_loss, _release
 
 # Made with ytm 1.0.1: each entry has the model pickle and its `score(X)`, the class sums (tm) or the activated outputs
@@ -33,7 +33,20 @@ def test_saved_state_records_the_current_version():
 
     state = MultiClassTM(4, 10.0, 1.0, (4, 1, 1), 2).__getstate__()
 
-    assert state["version"] == importlib.metadata.version("ytm")
+    assert state["version"] == ytm.__version__
+
+
+def test_clause_major_weights_stamped_with_an_old_version_are_not_transposed():
+    from ytm.tm import MultiClassTM
+
+    tm = MultiClassTM(6, 10.0, 1.0, (4, 1, 1), 3)
+    state = tm.__getstate__()
+    state["version"] = "1.0.1"
+
+    loaded = MultiClassTM.__new__(MultiClassTM)
+    loaded.__setstate__(state)
+
+    np.testing.assert_array_equal(loaded.get_weights(), tm.get_weights())
 
 
 def test_custom_act_loss_cannot_be_upgraded():
