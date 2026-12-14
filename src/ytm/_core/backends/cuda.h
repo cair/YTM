@@ -68,6 +68,7 @@ INLINE_FN float lane_scan_add(float v) {
 INLINE_FN float lane_last(float v) { return __shfl_sync(FULL_MASK, v, WARP_SIZE - 1); }
 
 INLINE_FN int lane_id() { return (int)(threadIdx.x & (WARP_SIZE - 1)); }
+INLINE_FN void lane_sync() { __syncwarp(); }
 
 INLINE_FN float lane_sum(float v) {
     for (int offset = WARP_SIZE / 2; offset > 0; offset >>= 1)

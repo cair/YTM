@@ -46,6 +46,7 @@ class Kernel:
 
 
 class CUDADevice(BaseDevice[BuffersT, ConfigT, cp.ndarray]):
+    _src_suffix = ".cu"
     _VOTING_MIN_CHUNK_SIZE = 128  # smallest clause chunk one warp sums alone
     _FEAT_INDEX_MIN_TILE = 128  # fewest clauses one warp scans for one feature
 

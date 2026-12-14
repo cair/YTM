@@ -1,30 +1,13 @@
-import pathlib
-
 import cupy as cp
 import numpy as np
 
 from ..._core.backends.cuda import CUDADevice as CoreCUDADevice
 from ..config import TMConfig
+from .base import GuidedDevice
 from .buffers import GuidedFitBuffers
 
 
-class CUDADevice(CoreCUDADevice[GuidedFitBuffers, TMConfig]):
-    def _code_sections(self) -> dict[str, str]:
-        sections = super()._code_sections()
-        here = pathlib.Path(__file__).parent
-        sections["act.h"] = (here / "act.h").read_text()
-        sections |= self._generated_sections()
-        sections["update.cu"] = (here / "update.cu").read_text()
-        return sections
-
-    def _generated_sections(self) -> dict[str, str]:
-        act_loss = self.config.act_loss
-        return {"act": act_loss.act_src_generator(), "loss": act_loss.loss_src_generator(), "delta_l": act_loss.delta_l_src_generator()}
-
-    @staticmethod
-    def _fit_buffers_cls() -> type[GuidedFitBuffers]:
-        return GuidedFitBuffers
-
+class CUDADevice(GuidedDevice[cp.ndarray], CoreCUDADevice[GuidedFitBuffers, TMConfig]):
     def _fit_decide_fb(self, e: int) -> None:
         buf = self.buf
         cfg = self.config
@@ -82,5 +65,49 @@ class CUDADevice(CoreCUDADevice[GuidedFitBuffers, TMConfig]):
 
         return votes / np.float32(self.config._norm), y_prob
 
-    def loss_sensitivity(self, X: np.ndarray, Y: np.ndarray, force_repack: bool = False) -> np.ndarray:
-        raise NotImplementedError
+    def _loss_sensitivity_batch(
+        self,
+        Xb: cp.ndarray,
+        Yb: cp.ndarray,
+        votes: cp.ndarray,
+        n_misses: cp.ndarray,
+        first_miss_id: cp.ndarray,
+        feat_clause_ids: cp.ndarray,
+        feat_clause_offsets: cp.ndarray,
+        bs: int,
+        out: cp.ndarray,
+    ) -> None:
+        cfg = self.config
+        pc = self.packed_clauses
+        n_feats = cfg._n_raw_patch_feats
+
+        kernels = (self.cu.base_losses, self.cu.loss_sensitivity)
+        n_warps = max(kernel.max_grid_size for kernel in kernels) * self._block_size // self._warp_size
+        workspace = cp.empty(n_warps * 2 * cfg.n_classes, dtype=np.float32)
+
+        base_loss = cp.empty(bs, dtype=np.float32)
+        self.cu.base_losses(bs * self._warp_size, (votes, Yb, np.int32(bs), workspace, base_loss))
+
+        self.cu.loss_sensitivity(
+            bs * n_feats * self._warp_size,
+            (
+                Xb,
+                Yb,
+                votes,
+                n_misses,
+                first_miss_id,
+                feat_clause_ids,
+                feat_clause_offsets,
+                self.clause_weights,
+                self.therm_bits,
+                pc.clause_feat_bounds,
+                pc.clause_feat_ids,
+                pc.clause_n_feats,
+                pc.clause_pos_bits,
+                base_loss,
+                np.int32(bs),
+                np.int32(out.shape[2]),
+                workspace,
+                out,
+            ),
+        )

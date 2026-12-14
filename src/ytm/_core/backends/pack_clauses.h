@@ -83,16 +83,8 @@ INLINE_FN FeatScan calc_single_feat_bounds(const TA_STATE_T* RESTRICT ta_state, 
     return r;
 }
 
-INLINE_FN bool clause_contains_feature(ull clause, int fid, const NFEAT_T* RESTRICT clause_feat_ids,
-                                       const NFEAT_T* RESTRICT clause_n_feats, const uint64_t* RESTRICT clause_pos_bits,
-                                       const uint64_t* RESTRICT clause_neg_bits) {
-    if (ALL_BINARY_FEATS) {
-        const ull chunk = clause * N_BIN_FEAT_CHUNKS + fid / BIN_FEAT_CHUNK_SZ;
-        const uint64_t used = clause_pos_bits[chunk] | clause_neg_bits[chunk];
-
-        return (used >> (fid % BIN_FEAT_CHUNK_SZ)) & 1;
-    }
-
+INLINE_FN int clause_feat_slot(ull clause, int fid, const NFEAT_T* RESTRICT clause_feat_ids,
+                                  const NFEAT_T* RESTRICT clause_n_feats) {
     const NFEAT_T* feat_ids = &clause_feat_ids[feat_ids_offset(clause, 0)];
     const int n_feats = (int)clause_n_feats[clause];
     int lo = 0;
@@ -107,5 +99,36 @@ INLINE_FN bool clause_contains_feature(ull clause, int fid, const NFEAT_T* RESTR
             hi = mid;
     }
 
-    return lo < n_feats && (int)feat_ids[lo] == fid;
+    return (lo < n_feats && (int)feat_ids[lo] == fid) ? lo : -1;
+}
+
+INLINE_FN bool clause_contains_feature(ull clause, int fid, const NFEAT_T* RESTRICT clause_feat_ids,
+                                       const NFEAT_T* RESTRICT clause_n_feats, const uint64_t* RESTRICT clause_pos_bits,
+                                       const uint64_t* RESTRICT clause_neg_bits) {
+    if (ALL_BINARY_FEATS) {
+        const ull chunk = clause * N_BIN_FEAT_CHUNKS + fid / BIN_FEAT_CHUNK_SZ;
+        const uint64_t used = clause_pos_bits[chunk] | clause_neg_bits[chunk];
+
+        return (used >> (fid % BIN_FEAT_CHUNK_SZ)) & 1;
+    }
+
+    return clause_feat_slot(clause, fid, clause_feat_ids, clause_n_feats) >= 0;
+}
+
+INLINE_FN void clause_feat_range(ull clause, int fid, const FBOUND_T* RESTRICT clause_feat_bounds,
+                                     const NFEAT_T* RESTRICT clause_feat_ids, const NFEAT_T* RESTRICT clause_n_feats,
+                                     const uint64_t* RESTRICT clause_pos_bits, int* RESTRICT lo, int* RESTRICT hi) {
+    if (ALL_BINARY_FEATS) {
+        const ull chunk = clause * N_BIN_FEAT_CHUNKS + fid / BIN_FEAT_CHUNK_SZ;
+        const int value = (int)((clause_pos_bits[chunk] >> (fid % BIN_FEAT_CHUNK_SZ)) & 1);
+
+        *lo = value;
+        *hi = value;
+        return;
+    }
+
+    const int slot = clause_feat_slot(clause, fid, clause_feat_ids, clause_n_feats);
+
+    *lo = (int)clause_feat_bounds[feat_bounds_offset(clause, slot, 0)];
+    *hi = (int)clause_feat_bounds[feat_bounds_offset(clause, slot, 1)];
 }

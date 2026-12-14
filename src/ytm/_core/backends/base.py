@@ -19,6 +19,7 @@ ArrayT = TypeVar("ArrayT")
 
 class BaseDevice(abc.ABC, Generic[BuffersT, ConfigT, ArrayT]):
     xp: types.ModuleType
+    _src_suffix: str  # suffix of this backend's kernel sources, ".c" or ".cu"
 
     # =========Initialization and helpers============
     def __init__(self, config: ConfigT, device_config: DeviceConfig, state: dict | None = None):
@@ -263,6 +264,15 @@ class BaseDevice(abc.ABC, Generic[BuffersT, ConfigT, ArrayT]):
     @abc.abstractmethod
     def _votes_batch(self, Xb: ArrayT, bs: int) -> ArrayT:
         """Votes of a batch of ``bs`` samples, shape (bs, n_classes)."""
+
+    @abc.abstractmethod
+    def _clause_mismatches(self, Xb: ArrayT, bs: int, limit: int) -> tuple[ArrayT, ArrayT]:
+        """Mismatch count of each clause for each sample, capped at ``limit``, and the first mismatching feature,
+        each (bs, total_clauses)."""
+
+    @abc.abstractmethod
+    def _feat_to_clause(self) -> tuple[ArrayT, ArrayT]:
+        """Non-contradiction clauses containing each feature: ids (total,) and row offsets (n_feats + 1,)."""
 
     # =========Transform============
     def transform(self, X: np.ndarray, force_repack: bool = False) -> np.ndarray:

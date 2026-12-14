@@ -1,31 +1,15 @@
-import pathlib
-from ctypes import c_float, c_int
+from ctypes import POINTER, c_float, c_int
 
 import numpy as np
 
 from ..._core.backends.cpu import CPUDevice as CoreCPUDevice
-from ..._core.backends.cpu import float_p
+from ..._core.backends.cpu import float_p, int32_p, uint32_p, uint64_p
 from ..config import TMConfig
+from .base import GuidedDevice
 from .buffers import GuidedFitBuffers
 
 
-class CPUDevice(CoreCPUDevice[GuidedFitBuffers, TMConfig]):
-    def _code_sections(self) -> dict[str, str]:
-        sections = super()._code_sections()
-        here = pathlib.Path(__file__).parent
-        sections["act.h"] = (here / "act.h").read_text()
-        sections |= self._generated_sections()
-        sections["update.c"] = (here / "update.c").read_text()
-        return sections
-
-    def _generated_sections(self) -> dict[str, str]:
-        act_loss = self.config.act_loss
-        return {"act": act_loss.act_src_generator(), "loss": act_loss.loss_src_generator(), "delta_l": act_loss.delta_l_src_generator()}
-
-    @staticmethod
-    def _fit_buffers_cls() -> type[GuidedFitBuffers]:
-        return GuidedFitBuffers
-
+class CPUDevice(GuidedDevice[np.ndarray], CoreCPUDevice[GuidedFitBuffers, TMConfig]):
     def _fit_decide_fb(self, e: int) -> None:
         buf = self.buf
         buf.t1b_n[0] = 0
@@ -74,5 +58,38 @@ class CPUDevice(CoreCPUDevice[GuidedFitBuffers, TMConfig]):
 
         return votes / np.float32(self.config._norm), y_prob
 
-    def loss_sensitivity(self, X: np.ndarray, Y: np.ndarray, force_repack: bool = False) -> np.ndarray:
-        raise NotImplementedError
+    def _loss_sensitivity_batch(
+        self,
+        Xb: np.ndarray,
+        Yb: np.ndarray,
+        votes: np.ndarray,
+        n_misses: np.ndarray,
+        first_miss_id: np.ndarray,
+        feat_clause_ids: np.ndarray,
+        feat_clause_offsets: np.ndarray,
+        bs: int,
+        out: np.ndarray,
+    ) -> None:
+        cfg = self.config
+        pc = self.packed_clauses
+        fbound_p = POINTER(np.ctypeslib.as_ctypes_type(cfg._fbound_dtype))
+        nfeat_p = POINTER(np.ctypeslib.as_ctypes_type(cfg._nfeat_dtype))
+
+        self.lib.loss_sensitivity(
+            Xb.ctypes.data_as(fbound_p),
+            Yb.ctypes.data_as(float_p),
+            votes.ctypes.data_as(float_p),
+            n_misses.ctypes.data_as(nfeat_p),
+            first_miss_id.ctypes.data_as(int32_p),
+            feat_clause_ids.ctypes.data_as(uint32_p),
+            feat_clause_offsets.ctypes.data_as(uint64_p),
+            self.p_clause_weights,
+            self.p_therm_bits,
+            pc.p_clause_feat_bounds,
+            pc.p_clause_feat_ids,
+            pc.p_clause_n_feats,
+            pc.p_clause_pos_bits,
+            c_int(bs),
+            c_int(out.shape[2]),
+            out.ctypes.data_as(float_p),
+        )

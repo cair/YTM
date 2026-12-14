@@ -52,6 +52,7 @@ INLINE_FN float lane_scan_add(float v) { return v; }
 INLINE_FN float lane_last(float v) { return v; }
 
 INLINE_FN int lane_id(void) { return 0; }
+INLINE_FN void lane_sync(void) {}
 
 INLINE_FN uint list_push(uint* RESTRICT n, uint* RESTRICT ids, ull id) {
     uint i;

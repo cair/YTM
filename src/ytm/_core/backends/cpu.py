@@ -16,6 +16,7 @@ float_p = POINTER(c_float)
 
 
 class CPUDevice(BaseDevice[BuffersT, ConfigT, np.ndarray]):
+    _src_suffix = ".c"
     xp = np
 
     def _setup(self):
