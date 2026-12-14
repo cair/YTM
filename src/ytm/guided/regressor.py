@@ -5,7 +5,7 @@ import numpy as np
 from .._core.inference import Inference
 from .backends.act_loss import MSE
 from .base import BaseTM
-from .config import T_Config
+from .config import RegressionTMConfig, T_Config, TMConfig
 
 
 class RegressionTM(BaseTM):
@@ -33,6 +33,10 @@ class RegressionTM(BaseTM):
     @staticmethod
     def _defaults() -> dict[str, Any]:
         return {"act_loss": MSE()}
+
+    @staticmethod
+    def _config_cls() -> type[TMConfig]:
+        return RegressionTMConfig
 
     def __init__(self, n_clauses: int, s: float, dim: int | tuple[int, ...], **opt: Unpack[T_Config]):
         opt = self._defaults() | opt
@@ -79,9 +83,8 @@ class RegressionTM(BaseTM):
             Mean loss per sample over the epoch.
         """
         assert X.shape[0] == Y.shape[0], "X and Y must have the same number of samples"
-        assert Y.ndim == 1, "Y must be 1D array (samples,)"
         cfg = self.config
-        Y = np.asarray(Y.reshape(-1, 1), dtype=np.float32, order="C")
+        Y = cfg.prepare_Y(Y)
         lr = cfg.lr if lr is None else lr
         lambda_ = cfg.lambda_ if lambda_ is None else lambda_
         return self.fit_epoch(cfg.prepare_X(X), Y, clause_drop_p, shuffle, force_recompile, lr=lr, lambda_=lambda_)

@@ -121,6 +121,14 @@ class TMConfig(BaseTMConfig):
 """
 
 
+class RegressionTMConfig(TMConfig):
+    def prepare_Y(self, Y: np.ndarray) -> np.ndarray:
+        """Real-valued targets, shape (N,), as one column: (N, 1) float32."""
+        Y = np.asarray(Y)
+        assert Y.ndim == 1, "Y must be 1D array (samples,)"
+        return np.asarray(Y.reshape(-1, 1), dtype=np.float32, order="C")
+
+
 class T_Config(T_BaseTMConfig, T_DeviceConfig, total=False):
     lr: float
     lambda_: float
