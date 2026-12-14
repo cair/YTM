@@ -159,8 +159,9 @@ void count_feat_clauses(const NFEAT_T* restrict clause_feat_ids, const NFEAT_T* 
 
 void fill_feat_clauses(const NFEAT_T* restrict clause_feat_ids, const NFEAT_T* restrict clause_n_feats,
                        const uint64_t* restrict clause_pos_bits, const uint64_t* restrict clause_neg_bits,
-                       const int8_t* restrict has_contra, const uint64_t* restrict feat_clause_offsets,
-                       uint32_t* restrict feat_clause_ids) {
+                       const int8_t* restrict has_contra, const FBOUND_T* restrict clause_feat_bounds,
+                       const uint64_t* restrict feat_clause_offsets, uint32_t* restrict feat_clause_ids,
+                       FBOUND_T* restrict feat_clause_ranges) {
 #pragma omp parallel for schedule(dynamic) num_threads(ytm_n_threads)
     for (int fid = 0; fid < N_RAW_PATCH_FEATS; fid++) {
         uint64_t slot = feat_clause_offsets[fid];
@@ -173,7 +174,13 @@ void fill_feat_clauses(const NFEAT_T* restrict clause_feat_ids, const NFEAT_T* r
                                                           clause_pos_bits, clause_neg_bits);
 
             if (contains) {
+                int lo, hi;
+                clause_feat_range(clause, fid, clause_feat_bounds, clause_feat_ids, clause_n_feats, clause_pos_bits,
+                                  &lo, &hi);
+
                 feat_clause_ids[slot] = (uint32_t)clause;
+                feat_clause_ranges[2 * slot] = (FBOUND_T)lo;
+                feat_clause_ranges[2 * slot + 1] = (FBOUND_T)hi;
                 slot++;
             }
         }

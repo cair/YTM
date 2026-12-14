@@ -10,6 +10,8 @@ Format: based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 - Added: kernels recompile on the next `fit` or `infer` when the generated code changed (for example new loss parameters).
 - Added: `CumulativeLogitLoss.set_logit_thresholds`.
 - Added: `infer(X)`, returns namedtuple `Inference(y_pred, y_prob, v)`.
+- Added: `vote_sensitivity(X)`, the change in each class sum when one input feature is set to each of its values.
+  Shape `(N, n_feats, V, n_classes)`, NaN outside a feature's range. No convolution yet.
 - Removed: `to_prob`; use `predict_proba`.
 - Fixed: `class_active` honored in coalesced feedback and in voting.
 - Some functions with `sklearn` semantics:
@@ -19,6 +21,8 @@ Format: based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 - Loss-Guided TM:
   - Optimized the whole `delta_l` mechanism.
   - Added: `delta_l_method` option, `"exact"` (default) or `"first-order"`.
+  - Added: `loss_sensitivity(X, Y)`, the change in each sample's loss when one input feature is set to each of its
+    values. Shape `(N, n_feats, V)`, NaN outside a feature's range. No convolution yet.
   - Added: classifiers accept soft targets in `[0, 1]`.
   - Added: `prepare_Y` warns when the target rows do not sum to 1, when using activations like `softmax`.
   - Added: `ActLoss.decision_threshold` and `ActLoss.normalized`, with `set_decision_threshold()`.

@@ -67,11 +67,11 @@ class CPUDevice(GuidedDevice[np.ndarray], CoreCPUDevice[GuidedFitBuffers, TMConf
         first_miss_id: np.ndarray,
         feat_clause_ids: np.ndarray,
         feat_clause_offsets: np.ndarray,
+        feat_clause_ranges: np.ndarray,
         bs: int,
         out: np.ndarray,
     ) -> None:
         cfg = self.config
-        pc = self.packed_clauses
         fbound_p = POINTER(np.ctypeslib.as_ctypes_type(cfg._fbound_dtype))
         nfeat_p = POINTER(np.ctypeslib.as_ctypes_type(cfg._nfeat_dtype))
 
@@ -83,12 +83,9 @@ class CPUDevice(GuidedDevice[np.ndarray], CoreCPUDevice[GuidedFitBuffers, TMConf
             first_miss_id.ctypes.data_as(int32_p),
             feat_clause_ids.ctypes.data_as(uint32_p),
             feat_clause_offsets.ctypes.data_as(uint64_p),
+            feat_clause_ranges.ctypes.data_as(fbound_p),
             self.p_clause_weights,
             self.p_therm_bits,
-            pc.p_clause_feat_bounds,
-            pc.p_clause_feat_ids,
-            pc.p_clause_n_feats,
-            pc.p_clause_pos_bits,
             c_int(bs),
             c_int(out.shape[2]),
             out.ctypes.data_as(float_p),

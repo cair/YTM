@@ -243,6 +243,32 @@ class BaseTM(abc.ABC):
         """
         return self.infer(X, force_repack).y_pred
 
+    def vote_sensitivity(self, X: np.ndarray, force_repack: bool = False) -> np.ndarray:
+        """Change in the class sums of each sample when one input feature is set to each of its values, the other
+        features unchanged.
+
+        Parameters
+        ----------
+        X : array-like of int, shape ``(N, *dim)``
+            Inputs.
+
+        force_repack : bool, default=False
+            Force repacking of all the clauses.
+
+        Returns
+        -------
+        ndarray of shape (N, n_feats, V, n_classes), float32
+            Element ``[n, f, v, c]`` is ``v_c(sample n with feature f set to feat_mins[f] + v) - v_c(sample n)``,
+            in the units of ``decision_function`` (unclipped). ``V = max(feat_maxs - feat_mins) + 1`` is the largest
+            number of values of a feature. Values outside the range of a feature are NaN, and the current value
+            gives 0.
+        """
+        cfg = self.config
+        if cfg._n_patches > 1:
+            raise NotImplementedError("vote_sensitivity does not support convolution yet.")
+
+        return self.dev.vote_sensitivity(cfg.prepare_X(X), force_repack)
+
     @abc.abstractmethod
     def infer(self, X: np.ndarray, force_repack: bool = False) -> Inference:
         """``y_pred``, ``y_prob`` and ``v`` together from one inference pass.

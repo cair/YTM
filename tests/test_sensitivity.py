@@ -1,12 +1,14 @@
-"""loss_sensitivity: change of the loss of each sample when one input feature is set to each of its values.
+"""vote_sensitivity and loss_sensitivity: change of the class sums and of the loss of each sample when one input
+feature is set to each of its values.
 
-The oracle runs every changed copy of a sample through decision_function and the compiled loss. Weights are integers,
-so the votes are exact and can be recovered from decision_function * NORM.
+The oracle runs every changed copy of a sample through decision_function, and for the loss through the compiled loss.
+Weights are integers, so the votes are exact and can be recovered from decision_function * NORM.
 """
 
 import numpy as np
 import pytest
 
+from ytm import tm as plain
 from ytm.guided import BinaryTM, MultiClassTM, MultiOutputTM, RegressionTM
 from ytm.guided.backends.act_loss import MSE, CumulativeLogitLoss, SigmoidBCE, SoftmaxCE
 
@@ -166,3 +168,78 @@ def test_convolution_is_not_implemented(device):
     tm = MultiClassTM(10, 1.0, (4, 4, 1), 3, patch_dim=(2, 2), device=device)
     with pytest.raises(NotImplementedError):
         tm.loss_sensitivity(np.zeros((2, 4, 4, 1), dtype=np.uint8), np.array([0, 1]))
+
+
+def brute_vote_sensitivity(tm, X) -> np.ndarray:
+    """(N, F, V + 1, n_classes): decision_function with feature f set to v (after feat_mins), minus the unchanged one."""
+    cfg = tm.config
+    X = np.asarray(X).reshape(len(X), -1)
+    N, F = X.shape
+    lo = cfg._feat_mins.astype(np.int64)
+    n_values = (cfg._feat_maxs - cfg._feat_mins).astype(np.int64) + 1
+    feats = np.repeat(np.arange(F), n_values)
+    values = np.concatenate([np.arange(k) for k in n_values])
+
+    out = np.full((N, F, int(n_values.max()), cfg.n_classes), np.nan, dtype=np.float32)
+    for n in range(N):
+        copies = np.repeat(X[n : n + 1], len(feats) + 1, axis=0)
+        copies[np.arange(len(feats)), feats] = lo[feats] + values  # last row unchanged
+        v = tm.decision_function(copies)
+        out[n, feats, values] = v[:-1] - v[-1]
+    return out
+
+
+def assert_votes_match_brute(tm, X):
+    want = brute_vote_sensitivity(tm, X)
+    got = tm.vote_sensitivity(X)
+    assert got.shape == want.shape
+    assert got.dtype == np.float32
+    np.testing.assert_array_equal(np.isnan(got), np.isnan(want))
+    np.testing.assert_allclose(got, want, rtol=1e-5, atol=1e-5)
+
+
+def make_plain(device, dim=(6,), n_clauses=40, n_classes=3, **kw):
+    return plain.MultiClassTM(n_clauses, 10.0, 1.0, dim, n_classes, device=device, **kw)
+
+
+DISCRETE = {"dim": (4,), "feat_mins": [0, 2, 0, 0], "feat_maxs": [1, 5, 8, 4]}
+
+
+@pytest.mark.parametrize("inputs", ["binary", "discrete"])
+@pytest.mark.parametrize("coalesced", [True, False])
+@pytest.mark.parametrize("n_classes", [3, 40])
+def test_votes_match_brute_force_guided(device, inputs, coalesced, n_classes):
+    rng = np.random.default_rng(6)
+    kw = DISCRETE if inputs == "discrete" else {}
+    tm = randomize(make_model("multioutput", device, n_classes=n_classes, coalesced=coalesced, **kw))
+    assert_votes_match_brute(tm, random_X(tm, 6, rng))
+
+
+@pytest.mark.parametrize("inputs", ["binary", "discrete"])
+@pytest.mark.parametrize("coalesced", [True, False])
+@pytest.mark.parametrize("n_classes", [3, 40])
+def test_votes_match_brute_force_plain(device, inputs, coalesced, n_classes):
+    rng = np.random.default_rng(7)
+    kw = DISCRETE if inputs == "discrete" else {}
+    tm = randomize(make_plain(device, n_classes=n_classes, coalesced=coalesced, **kw))
+    assert_votes_match_brute(tm, random_X(tm, 6, rng))
+
+
+def test_votes_shape_padding_and_zero_at_the_current_value(device):
+    tm = randomize(make_plain(device, **DISCRETE))
+    rng = np.random.default_rng(8)
+    X = random_X(tm, 5, rng)
+    out = tm.vote_sensitivity(X)
+    assert out.shape == (5, 4, 9, 3)
+    n_values = np.array([2, 4, 9, 5])
+    padded = np.arange(9)[None, :] >= n_values[:, None]  # (F, V + 1)
+    assert np.isnan(out[:, padded]).all()
+    assert not np.isnan(out[:, ~padded]).any()
+    current = X - np.array([0, 2, 0, 0])
+    np.testing.assert_array_equal(out[np.arange(5)[:, None], np.arange(4)[None, :], current], 0.0)
+
+
+def test_votes_convolution_is_not_implemented(device):
+    tm = make_plain(device, dim=(4, 4, 1), patch_dim=(2, 2))
+    with pytest.raises(NotImplementedError):
+        tm.vote_sensitivity(np.zeros((2, 4, 4, 1), dtype=np.uint8))

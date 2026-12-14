@@ -59,7 +59,19 @@ class CPUDevice(BaseDevice[BuffersT, ConfigT, np.ndarray]):
 
     def _code_sections(self) -> dict[str, str]:
         core = pathlib.Path(__file__).parent
-        names = ("cpu.h", "common.h", "rng.h", "feedback.h", "pack_clauses.h", "pack_clauses.c", "evaluate.c", "interpret.c", "feedback.c")
+        names = (
+            "cpu.h",
+            "common.h",
+            "rng.h",
+            "feedback.h",
+            "pack_clauses.h",
+            "pack_clauses.c",
+            "evaluate.c",
+            "interpret.c",
+            "feedback.c",
+            "sensitivity.h",
+            "sensitivity.c",
+        )
         return {name: (core / name).read_text() for name in names}
 
     def set_threads(self, n: int):
@@ -198,7 +210,7 @@ class CPUDevice(BaseDevice[BuffersT, ConfigT, np.ndarray]):
         )
         return n_misses_per_clause, first_miss_id_per_clause
 
-    def _feat_to_clause(self) -> tuple[np.ndarray, np.ndarray]:
+    def _feat_to_clause(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         cfg = self.config
         pc = self.packed_clauses
         clause_args = (
@@ -215,13 +227,45 @@ class CPUDevice(BaseDevice[BuffersT, ConfigT, np.ndarray]):
         feat_clause_offsets = np.zeros(cfg._n_raw_patch_feats + 1, dtype=np.uint64)
         np.cumsum(feat_n_clauses, out=feat_clause_offsets[1:])
 
-        feat_clause_ids = np.empty(int(feat_clause_offsets[-1]), dtype=np.uint32)
+        total = int(feat_clause_offsets[-1])
+        feat_clause_ids = np.empty(total, dtype=np.uint32)
+        feat_clause_ranges = np.empty((total, 2), dtype=cfg._fbound_dtype)
+        fbound_p = POINTER(np.ctypeslib.as_ctypes_type(cfg._fbound_dtype))
         self.lib.fill_feat_clauses(
             *clause_args,
+            pc.p_clause_feat_bounds,
             feat_clause_offsets.ctypes.data_as(uint64_p),
             feat_clause_ids.ctypes.data_as(uint32_p),
+            feat_clause_ranges.ctypes.data_as(fbound_p),
         )
-        return feat_clause_ids, feat_clause_offsets
+        return feat_clause_ids, feat_clause_offsets, feat_clause_ranges
+
+    def _vote_sensitivity_batch(
+        self,
+        n_misses: np.ndarray,
+        first_miss_id: np.ndarray,
+        feat_clause_ids: np.ndarray,
+        feat_clause_offsets: np.ndarray,
+        feat_clause_ranges: np.ndarray,
+        bs: int,
+        out: np.ndarray,
+    ) -> None:
+        cfg = self.config
+        fbound_p = POINTER(np.ctypeslib.as_ctypes_type(cfg._fbound_dtype))
+        nfeat_p = POINTER(np.ctypeslib.as_ctypes_type(cfg._nfeat_dtype))
+
+        self.lib.vote_sensitivity(
+            n_misses.ctypes.data_as(nfeat_p),
+            first_miss_id.ctypes.data_as(int32_p),
+            feat_clause_ids.ctypes.data_as(uint32_p),
+            feat_clause_offsets.ctypes.data_as(uint64_p),
+            feat_clause_ranges.ctypes.data_as(fbound_p),
+            self.p_clause_weights,
+            self.p_therm_bits,
+            c_int(bs),
+            c_int(out.shape[2]),
+            out.ctypes.data_as(float_p),
+        )
 
     def _clause_outputs(self, Xb: np.ndarray, bs: int) -> np.ndarray:
         pc = self.packed_clauses

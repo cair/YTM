@@ -17,8 +17,8 @@ class GuidedDevice(BaseDevice[GuidedFitBuffers, TMConfig, ArrayT]):
         sections["act.h"] = (here / "act.h").read_text()
         sections |= self._generated_sections()
         sections[update] = (here / update).read_text()
-        sections["sensitivity.h"] = (here / "sensitivity.h").read_text()
-        sections[f"sensitivity{self._src_suffix}"] = (here / f"sensitivity{self._src_suffix}").read_text()
+        sections["guided/sensitivity.h"] = (here / "sensitivity.h").read_text()
+        sections[f"guided/sensitivity{self._src_suffix}"] = (here / f"sensitivity{self._src_suffix}").read_text()
         return sections
 
     def _generated_sections(self) -> dict[str, str]:
@@ -32,6 +32,9 @@ class GuidedDevice(BaseDevice[GuidedFitBuffers, TMConfig, ArrayT]):
     @staticmethod
     def _fit_buffers_cls() -> type[GuidedFitBuffers]:
         return GuidedFitBuffers
+
+    def vote_sensitivity(self, X: np.ndarray, force_repack: bool = False) -> np.ndarray:
+        return super().vote_sensitivity(X, force_repack) / np.float32(self.config._norm)
 
     def loss_sensitivity(self, X: np.ndarray, Y: np.ndarray, force_repack: bool = False) -> np.ndarray:
         cfg = self.config
@@ -50,7 +53,7 @@ class GuidedDevice(BaseDevice[GuidedFitBuffers, TMConfig, ArrayT]):
         with self._ctx():
             self._sync_kernels()
             self.pack_clauses(force_repack)
-            feat_clause_ids, feat_clause_offsets = self._feat_to_clause()
+            index = self._feat_to_clause()
 
             for start, end in self._batches(N, "Loss sensitivity", sample_bytes):
                 bs = end - start
@@ -61,17 +64,7 @@ class GuidedDevice(BaseDevice[GuidedFitBuffers, TMConfig, ArrayT]):
                 n_misses, first_miss_id = self._clause_mismatches(Xb, bs, limit=2)
 
                 out_b = self.xp.full((bs, n_feats, n_values), np.nan, dtype=np.float32)
-                self._loss_sensitivity_batch(
-                    Xb,
-                    Yb,
-                    votes,
-                    n_misses,
-                    first_miss_id,
-                    feat_clause_ids,
-                    feat_clause_offsets,
-                    bs,
-                    out_b,
-                )
+                self._loss_sensitivity_batch(Xb, Yb, votes, n_misses, first_miss_id, *index, bs, out_b)
                 out[start:end] = self._to_host(out_b)
 
         return out
@@ -86,6 +79,7 @@ class GuidedDevice(BaseDevice[GuidedFitBuffers, TMConfig, ArrayT]):
         first_miss_id: ArrayT,
         feat_clause_ids: ArrayT,
         feat_clause_offsets: ArrayT,
+        feat_clause_ranges: ArrayT,
         bs: int,
         out: ArrayT,
     ) -> None:

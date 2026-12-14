@@ -74,11 +74,11 @@ class CUDADevice(GuidedDevice[cp.ndarray], CoreCUDADevice[GuidedFitBuffers, TMCo
         first_miss_id: cp.ndarray,
         feat_clause_ids: cp.ndarray,
         feat_clause_offsets: cp.ndarray,
+        feat_clause_ranges: cp.ndarray,
         bs: int,
         out: cp.ndarray,
     ) -> None:
         cfg = self.config
-        pc = self.packed_clauses
         n_feats = cfg._n_raw_patch_feats
 
         kernels = (self.cu.base_losses, self.cu.loss_sensitivity)
@@ -98,12 +98,9 @@ class CUDADevice(GuidedDevice[cp.ndarray], CoreCUDADevice[GuidedFitBuffers, TMCo
                 first_miss_id,
                 feat_clause_ids,
                 feat_clause_offsets,
+                feat_clause_ranges,
                 self.clause_weights,
                 self.therm_bits,
-                pc.clause_feat_bounds,
-                pc.clause_feat_ids,
-                pc.clause_n_feats,
-                pc.clause_pos_bits,
                 base_loss,
                 np.int32(bs),
                 np.int32(out.shape[2]),

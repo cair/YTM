@@ -99,6 +99,8 @@ class CUDADevice(BaseDevice[BuffersT, ConfigT, cp.ndarray]):
             "evaluate.cu",
             "interpret.cu",
             "feedback.cu",
+            "sensitivity.h",
+            "sensitivity.cu",
         )
         return {name: (core / name).read_text() for name in names}
 
@@ -259,7 +261,7 @@ class CUDADevice(BaseDevice[BuffersT, ConfigT, cp.ndarray]):
         )
         return n_misses_per_clause, first_miss_id_per_clause
 
-    def _feat_to_clause(self) -> tuple[cp.ndarray, cp.ndarray]:
+    def _feat_to_clause(self) -> tuple[cp.ndarray, cp.ndarray, cp.ndarray]:
         cfg = self.config
         pc = self.packed_clauses
 
@@ -296,7 +298,9 @@ class CUDADevice(BaseDevice[BuffersT, ConfigT, cp.ndarray]):
         tile_starts = tile_ends - tile_n_clauses.ravel()
         feat_clause_offsets = cp.concatenate([tile_starts[::n_tiles], tile_ends[-1:]])
 
-        feat_clause_ids = cp.empty(int(tile_ends[-1]), dtype=np.uint32)
+        total = int(tile_ends[-1])
+        feat_clause_ids = cp.empty(total, dtype=np.uint32)
+        feat_clause_ranges = cp.empty((total, 2), dtype=cfg._fbound_dtype)
         self.cu.fill_feat_clauses(
             n_threads,
             (
@@ -304,10 +308,41 @@ class CUDADevice(BaseDevice[BuffersT, ConfigT, cp.ndarray]):
                 tile_starts,
                 np.int32(n_tiles),
                 np.int32(tile_len),
+                pc.clause_feat_bounds,
+                pc.clause_feat_ids,
+                pc.clause_n_feats,
+                pc.clause_pos_bits,
                 feat_clause_ids,
+                feat_clause_ranges,
             ),
         )
-        return feat_clause_ids, feat_clause_offsets
+        return feat_clause_ids, feat_clause_offsets, feat_clause_ranges
+
+    def _vote_sensitivity_batch(
+        self,
+        n_misses: cp.ndarray,
+        first_miss_id: cp.ndarray,
+        feat_clause_ids: cp.ndarray,
+        feat_clause_offsets: cp.ndarray,
+        feat_clause_ranges: cp.ndarray,
+        bs: int,
+        out: cp.ndarray,
+    ) -> None:
+        self.cu.vote_sensitivity(
+            bs * self.config._n_raw_patch_feats * self._warp_size,
+            (
+                n_misses,
+                first_miss_id,
+                feat_clause_ids,
+                feat_clause_offsets,
+                feat_clause_ranges,
+                self.clause_weights,
+                self.therm_bits,
+                np.int32(bs),
+                np.int32(out.shape[2]),
+                out,
+            ),
+        )
 
     def _clause_outputs(self, Xb: cp.ndarray, bs: int) -> cp.ndarray:
         cfg = self.config

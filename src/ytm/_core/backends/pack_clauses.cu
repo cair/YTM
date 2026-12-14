@@ -226,7 +226,12 @@ extern "C" __global__ void fill_feat_clauses(const uint32_t* __restrict__ contai
                                              const uint64_t* __restrict__ tile_starts,
                                              const int n_tiles,
                                              const int tile_len,
-                                             uint32_t* __restrict__ feat_clause_ids) {
+                                             const FBOUND_T* __restrict__ clause_feat_bounds,
+                                             const NFEAT_T* __restrict__ clause_feat_ids,
+                                             const NFEAT_T* __restrict__ clause_n_feats,
+                                             const uint64_t* __restrict__ clause_pos_bits,
+                                             uint32_t* __restrict__ feat_clause_ids,
+                                             FBOUND_T* __restrict__ feat_clause_ranges) {
     auto [warp, lane, warp_id, total_warps] = warp_grid();
 
     const ull n_groups = ((ull)TOTAL_CLAUSES + WARP_SIZE - 1) / WARP_SIZE;
@@ -243,8 +248,18 @@ extern "C" __global__ void fill_feat_clauses(const uint32_t* __restrict__ contai
         for (ull base = start; base < end; base += WARP_SIZE) {
             const uint found = contains_bits[(ull)fid * n_groups + base / WARP_SIZE];
 
-            if (found & (1u << lane))
-                feat_clause_ids[slot + __popc(found & lanes_below)] = (uint32_t)(base + lane);
+            if (found & (1u << lane)) {
+                const ull clause = base + lane;
+                const ull i = slot + __popc(found & lanes_below);
+
+                int lo, hi;
+                clause_feat_range(clause, fid, clause_feat_bounds, clause_feat_ids, clause_n_feats, clause_pos_bits,
+                                  &lo, &hi);
+
+                feat_clause_ids[i] = (uint32_t)clause;
+                feat_clause_ranges[2 * i] = (FBOUND_T)lo;
+                feat_clause_ranges[2 * i + 1] = (FBOUND_T)hi;
+            }
 
             slot += __popc(found);
         }

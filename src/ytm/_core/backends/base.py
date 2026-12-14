@@ -261,6 +261,48 @@ class BaseDevice(abc.ABC, Generic[BuffersT, ConfigT, ArrayT]):
     def _infer_batch(self, Xb: ArrayT, bs: int) -> tuple[ArrayT, ArrayT]:
         """Class sums ``v`` and prediction probabilities ``y_prob`` of a batch of ``bs`` samples, each (bs, n_classes)."""
 
+    def vote_sensitivity(self, X: np.ndarray, force_repack: bool = False) -> np.ndarray:
+        """Change in the class sums when one feature is set to each of its values, shape (N, n_feats, V, n_classes).
+        NaN for the values outside a feature's range."""
+        cfg = self.config
+        N = X.shape[0]
+        n_feats = cfg._n_raw_patch_feats
+        n_values = int(cfg._therm_bits.max()) + 1
+        shape = (n_feats, n_values, cfg.n_classes)
+
+        out = np.empty((N, *shape), dtype=np.float32)
+        sample_bytes = self._sample_bytes(X) + cfg._total_clauses * (np.dtype(cfg._nfeat_dtype).itemsize + 4) + int(np.prod(shape)) * 4
+
+        with self._ctx():
+            self._sync_kernels()
+            self.pack_clauses(force_repack)
+            index = self._feat_to_clause()
+
+            for start, end in self._batches(N, "Vote sensitivity", sample_bytes):
+                bs = end - start
+                Xb = self.xp.asarray(X[start:end], dtype=cfg._fbound_dtype)
+                n_misses, first_miss_id = self._clause_mismatches(Xb, bs, limit=2)
+
+                out_b = self.xp.full((bs, *shape), np.nan, dtype=np.float32)
+                self._vote_sensitivity_batch(n_misses, first_miss_id, *index, bs, out_b)
+                out[start:end] = self._to_host(out_b)
+
+        return out
+
+    @abc.abstractmethod
+    def _vote_sensitivity_batch(
+        self,
+        n_misses: ArrayT,
+        first_miss_id: ArrayT,
+        feat_clause_ids: ArrayT,
+        feat_clause_offsets: ArrayT,
+        feat_clause_ranges: ArrayT,
+        bs: int,
+        out: ArrayT,
+    ) -> None:
+        """Write the class sum changes of a batch of ``bs`` samples into ``out``, shape (bs, n_feats, V, n_classes),
+        for the values of each feature only. The other entries are left as they are."""
+
     @abc.abstractmethod
     def _votes_batch(self, Xb: ArrayT, bs: int) -> ArrayT:
         """Votes of a batch of ``bs`` samples, shape (bs, n_classes)."""
@@ -271,8 +313,9 @@ class BaseDevice(abc.ABC, Generic[BuffersT, ConfigT, ArrayT]):
         each (bs, total_clauses)."""
 
     @abc.abstractmethod
-    def _feat_to_clause(self) -> tuple[ArrayT, ArrayT]:
-        """Non-contradiction clauses containing each feature: ids (total,) and row offsets (n_feats + 1,)."""
+    def _feat_to_clause(self) -> tuple[ArrayT, ArrayT, ArrayT]:
+        """Non-contradiction clauses containing each feature: ids (total,), row offsets (n_feats + 1,), and the range
+        [lo, hi] each clause allows on the feature (total, 2)."""
 
     # =========Transform============
     def transform(self, X: np.ndarray, force_repack: bool = False) -> np.ndarray:
