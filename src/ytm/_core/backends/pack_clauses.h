@@ -82,3 +82,30 @@ INLINE_FN FeatScan calc_single_feat_bounds(const TA_STATE_T* RESTRICT ta_state, 
     }
     return r;
 }
+
+INLINE_FN bool clause_contains_feature(ull clause, int fid, const NFEAT_T* RESTRICT clause_feat_ids,
+                                       const NFEAT_T* RESTRICT clause_n_feats, const uint64_t* RESTRICT clause_pos_bits,
+                                       const uint64_t* RESTRICT clause_neg_bits) {
+    if (ALL_BINARY_FEATS) {
+        const ull chunk = clause * N_BIN_FEAT_CHUNKS + fid / BIN_FEAT_CHUNK_SZ;
+        const uint64_t used = clause_pos_bits[chunk] | clause_neg_bits[chunk];
+
+        return (used >> (fid % BIN_FEAT_CHUNK_SZ)) & 1;
+    }
+
+    const NFEAT_T* feat_ids = &clause_feat_ids[feat_ids_offset(clause, 0)];
+    const int n_feats = (int)clause_n_feats[clause];
+    int lo = 0;
+    int hi = n_feats;
+
+    while (lo < hi) {
+        const int mid = (lo + hi) / 2;
+
+        if ((int)feat_ids[mid] < fid)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+
+    return lo < n_feats && (int)feat_ids[lo] == fid;
+}

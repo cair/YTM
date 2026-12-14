@@ -47,6 +47,7 @@ class Kernel:
 
 class CUDADevice(BaseDevice[BuffersT, ConfigT, cp.ndarray]):
     _VOTING_MIN_CHUNK_SIZE = 128  # smallest clause chunk one warp sums alone
+    _FEAT_INDEX_MIN_TILE = 128  # fewest clauses one warp scans for one feature
 
     xp = cp
 
@@ -256,6 +257,56 @@ class CUDADevice(BaseDevice[BuffersT, ConfigT, cp.ndarray]):
             ),
         )
         return n_misses_per_clause, first_miss_id_per_clause
+
+    def _feat_to_clause(self) -> tuple[cp.ndarray, cp.ndarray]:
+        cfg = self.config
+        pc = self.packed_clauses
+
+        n_feats = cfg._n_raw_patch_feats
+        n_clauses = cfg._total_clauses
+        resident_warps = self.cu.count_feat_clauses.max_grid_size * self._block_size // self._warp_size
+
+        n_tiles = min(-(-resident_warps // n_feats), -(-n_clauses // self._FEAT_INDEX_MIN_TILE))
+        tile_len = -(-n_clauses // n_tiles)
+        tile_len = -(-tile_len // self._warp_size) * self._warp_size
+        n_tiles = -(-n_clauses // tile_len)
+
+        n_groups = -(-n_clauses // self._warp_size)
+        n_threads = n_feats * n_tiles * self._warp_size
+
+        contains_bits = cp.empty((n_feats, n_groups), dtype=np.uint32)
+        tile_n_clauses = cp.empty((n_feats, n_tiles), dtype=np.uint32)
+        self.cu.count_feat_clauses(
+            n_threads,
+            (
+                pc.clause_feat_ids,
+                pc.clause_n_feats,
+                pc.clause_pos_bits,
+                pc.clause_neg_bits,
+                pc.has_contra,
+                np.int32(n_tiles),
+                np.int32(tile_len),
+                contains_bits,
+                tile_n_clauses,
+            ),
+        )
+
+        tile_ends = cp.cumsum(tile_n_clauses.ravel(), dtype=np.uint64)
+        tile_starts = tile_ends - tile_n_clauses.ravel()
+        feat_clause_offsets = cp.concatenate([tile_starts[::n_tiles], tile_ends[-1:]])
+
+        feat_clause_ids = cp.empty(int(tile_ends[-1]), dtype=np.uint32)
+        self.cu.fill_feat_clauses(
+            n_threads,
+            (
+                contains_bits,
+                tile_starts,
+                np.int32(n_tiles),
+                np.int32(tile_len),
+                feat_clause_ids,
+            ),
+        )
+        return feat_clause_ids, feat_clause_offsets
 
     def _clause_outputs(self, Xb: cp.ndarray, bs: int) -> cp.ndarray:
         cfg = self.config

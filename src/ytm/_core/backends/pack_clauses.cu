@@ -180,3 +180,73 @@ pack_clauses(const TA_STATE_T* __restrict__ global_ta_states, const FBOUND_T* __
         }
     }
 }
+
+extern "C" __global__ void count_feat_clauses(const NFEAT_T* __restrict__ clause_feat_ids,
+                                              const NFEAT_T* __restrict__ clause_n_feats,
+                                              const uint64_t* __restrict__ clause_pos_bits,
+                                              const uint64_t* __restrict__ clause_neg_bits,
+                                              const int8_t* __restrict__ has_contra,
+                                              const int n_tiles,
+                                              const int tile_len,
+                                              uint32_t* __restrict__ contains_bits,
+                                              uint32_t* __restrict__ tile_n_clauses) {
+    auto [warp, lane, warp_id, total_warps] = warp_grid();
+
+    const ull n_groups = ((ull)TOTAL_CLAUSES + WARP_SIZE - 1) / WARP_SIZE;
+
+    WARP_STRIDE_LOOP(item, (ull)N_RAW_PATCH_FEATS * n_tiles) {
+        const int fid = (int)(item / n_tiles);
+        const ull tile = item % n_tiles;
+        const ull start = tile * tile_len;
+        const ull end = min(start + tile_len, (ull)TOTAL_CLAUSES);
+
+        uint n_found = 0;
+
+        for (ull base = start; base < end; base += WARP_SIZE) {
+            const ull clause = base + lane;
+
+            bool contains = false;
+            if (clause < end && !has_contra[clause])
+                contains = clause_contains_feature(clause, fid, clause_feat_ids, clause_n_feats, clause_pos_bits,
+                                                   clause_neg_bits);
+
+            const uint found = warp.ballot(contains);
+            if (lane == 0)
+                contains_bits[(ull)fid * n_groups + base / WARP_SIZE] = found;
+
+            n_found += __popc(found);
+        }
+
+        if (lane == 0)
+            tile_n_clauses[item] = n_found;
+    }
+}
+
+extern "C" __global__ void fill_feat_clauses(const uint32_t* __restrict__ contains_bits,
+                                             const uint64_t* __restrict__ tile_starts,
+                                             const int n_tiles,
+                                             const int tile_len,
+                                             uint32_t* __restrict__ feat_clause_ids) {
+    auto [warp, lane, warp_id, total_warps] = warp_grid();
+
+    const ull n_groups = ((ull)TOTAL_CLAUSES + WARP_SIZE - 1) / WARP_SIZE;
+    const uint lanes_below = (1u << lane) - 1u;
+
+    WARP_STRIDE_LOOP(item, (ull)N_RAW_PATCH_FEATS * n_tiles) {
+        const int fid = (int)(item / n_tiles);
+        const ull tile = item % n_tiles;
+        const ull start = tile * tile_len;
+        const ull end = min(start + tile_len, (ull)TOTAL_CLAUSES);
+
+        ull slot = tile_starts[item];
+
+        for (ull base = start; base < end; base += WARP_SIZE) {
+            const uint found = contains_bits[(ull)fid * n_groups + base / WARP_SIZE];
+
+            if (found & (1u << lane))
+                feat_clause_ids[slot + __popc(found & lanes_below)] = (uint32_t)(base + lane);
+
+            slot += __popc(found);
+        }
+    }
+}

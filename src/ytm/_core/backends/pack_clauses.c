@@ -137,3 +137,45 @@ void pack_clauses(const TA_STATE_T* restrict global_ta_states, const FBOUND_T* r
         is_clause_synced[clause] = 1;
     }
 }
+
+void count_feat_clauses(const NFEAT_T* restrict clause_feat_ids, const NFEAT_T* restrict clause_n_feats,
+                        const uint64_t* restrict clause_pos_bits, const uint64_t* restrict clause_neg_bits,
+                        const int8_t* restrict has_contra, uint64_t* restrict feat_n_clauses) {
+#pragma omp parallel for schedule(dynamic) num_threads(ytm_n_threads)
+    for (int fid = 0; fid < N_RAW_PATCH_FEATS; fid++) {
+        uint64_t n_found = 0;
+
+        for (ull clause = 0; clause < (ull)TOTAL_CLAUSES; clause++) {
+            if (has_contra[clause])
+                continue;
+
+            n_found += clause_contains_feature(clause, fid, clause_feat_ids, clause_n_feats, clause_pos_bits,
+                                               clause_neg_bits);
+        }
+
+        feat_n_clauses[fid] = n_found;
+    }
+}
+
+void fill_feat_clauses(const NFEAT_T* restrict clause_feat_ids, const NFEAT_T* restrict clause_n_feats,
+                       const uint64_t* restrict clause_pos_bits, const uint64_t* restrict clause_neg_bits,
+                       const int8_t* restrict has_contra, const uint64_t* restrict feat_clause_offsets,
+                       uint32_t* restrict feat_clause_ids) {
+#pragma omp parallel for schedule(dynamic) num_threads(ytm_n_threads)
+    for (int fid = 0; fid < N_RAW_PATCH_FEATS; fid++) {
+        uint64_t slot = feat_clause_offsets[fid];
+
+        for (ull clause = 0; clause < (ull)TOTAL_CLAUSES; clause++) {
+            if (has_contra[clause])
+                continue;
+
+            const bool contains = clause_contains_feature(clause, fid, clause_feat_ids, clause_n_feats,
+                                                          clause_pos_bits, clause_neg_bits);
+
+            if (contains) {
+                feat_clause_ids[slot] = (uint32_t)clause;
+                slot++;
+            }
+        }
+    }
+}

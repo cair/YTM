@@ -197,6 +197,31 @@ class CPUDevice(BaseDevice[BuffersT, ConfigT, np.ndarray]):
         )
         return n_misses_per_clause, first_miss_id_per_clause
 
+    def _feat_to_clause(self) -> tuple[np.ndarray, np.ndarray]:
+        cfg = self.config
+        pc = self.packed_clauses
+        clause_args = (
+            pc.p_clause_feat_ids,
+            pc.p_clause_n_feats,
+            pc.p_clause_pos_bits,
+            pc.p_clause_neg_bits,
+            pc.p_has_contra,
+        )
+
+        feat_n_clauses = np.empty(cfg._n_raw_patch_feats, dtype=np.uint64)
+        self.lib.count_feat_clauses(*clause_args, feat_n_clauses.ctypes.data_as(uint64_p))
+
+        feat_clause_offsets = np.zeros(cfg._n_raw_patch_feats + 1, dtype=np.uint64)
+        np.cumsum(feat_n_clauses, out=feat_clause_offsets[1:])
+
+        feat_clause_ids = np.empty(int(feat_clause_offsets[-1]), dtype=np.uint32)
+        self.lib.fill_feat_clauses(
+            *clause_args,
+            feat_clause_offsets.ctypes.data_as(uint64_p),
+            feat_clause_ids.ctypes.data_as(uint32_p),
+        )
+        return feat_clause_ids, feat_clause_offsets
+
     def _clause_outputs(self, Xb: np.ndarray, bs: int) -> np.ndarray:
         pc = self.packed_clauses
         cfg = self.config
