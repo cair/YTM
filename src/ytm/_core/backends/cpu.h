@@ -12,6 +12,9 @@ typedef unsigned long long ull;
 #define RESTRICT restrict
 #define LANE_COUNT 1
 
+INLINE_FN int popc64(uint64_t v) { return __builtin_popcountll(v); }
+INLINE_FN int ffs64(uint64_t v) { return __builtin_ffsll((long long)v); }
+
 INLINE_FN float lane_sum(float v) { return v; }
 INLINE_FN float lane_max(float v) { return v; }
 

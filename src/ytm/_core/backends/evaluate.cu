@@ -389,3 +389,42 @@ extern "C" __global__ void vote_combine_chunks(const float* __restrict__ chunk_s
         class_sums[idx] = s;
     }
 }
+
+extern "C" __global__ void clause_mismatches(const FBOUND_T* __restrict__ X, const uint64_t* __restrict__ x_bits,
+                                             const int N, const int limit,
+                                             const FBOUND_T* __restrict__ clause_feat_bounds,
+                                             const NFEAT_T* __restrict__ clause_feat_ids,
+                                             const NFEAT_T* __restrict__ clause_n_feats,
+                                             const uint64_t* __restrict__ clause_pos_bits,
+                                             const uint64_t* __restrict__ clause_neg_bits,
+                                             const int8_t* __restrict__ has_contra,
+                                             NFEAT_T* __restrict__ n_misses_per_clause,
+                                             int32_t* __restrict__ first_miss_id_per_clause) {
+    GRID_STRIDE_LOOP(idx, (ull)N * TOTAL_CLAUSES) {
+        const ull e = idx / (ull)TOTAL_CLAUSES;
+        const ull clause = idx % (ull)TOTAL_CLAUSES;
+
+        int n_misses = limit;
+        int first_miss_id = -1;
+
+        if (!has_contra[clause]) {
+            if (ALL_BINARY_FEATS) {
+                const uint64_t* xe_bits = &x_bits[e * N_BIN_FEAT_CHUNKS];
+                const uint64_t* pos_bits = &clause_pos_bits[clause * N_BIN_FEAT_CHUNKS];
+                const uint64_t* neg_bits = &clause_neg_bits[clause * N_BIN_FEAT_CHUNKS];
+
+                n_misses = count_mismatches_bits(xe_bits, pos_bits, neg_bits, limit, &first_miss_id);
+            } else {
+                const FBOUND_T* Xe = &X[sample_offset(e)];
+                const NFEAT_T* feat_ids = &clause_feat_ids[feat_ids_offset(clause, 0)];
+                const FBOUND_T* feat_bounds = &clause_feat_bounds[feat_bounds_offset(clause, 0, 0)];
+                const int n_feats = (int)clause_n_feats[clause];
+
+                n_misses = count_mismatches_features(Xe, feat_ids, feat_bounds, n_feats, limit, &first_miss_id);
+            }
+        }
+
+        n_misses_per_clause[idx] = (NFEAT_T)n_misses;
+        first_miss_id_per_clause[idx] = first_miss_id;
+    }
+}

@@ -165,3 +165,47 @@ INLINE_FN bool match_patch(const FBOUND_T* RESTRICT X, int patch_idx_y, int patc
     }
     return true;
 }
+
+INLINE_FN int count_mismatches_bits(const uint64_t* RESTRICT x, const uint64_t* RESTRICT pos,
+                                    const uint64_t* RESTRICT neg, int limit, int* RESTRICT first_mismatch_id) {
+    int n_misses = 0;
+    *first_mismatch_id = -1;
+
+    for (int k = 0; k < N_BIN_FEAT_CHUNKS; ++k) {
+        const uint64_t misses = (pos[k] & ~x[k]) | (neg[k] & x[k]);
+        if (misses == 0)
+            continue;
+
+        if (n_misses == 0)
+            *first_mismatch_id = k * BIN_FEAT_CHUNK_SZ + ffs64(misses) - 1;
+
+        n_misses += popc64(misses);
+        if (n_misses >= limit)
+            return limit;
+    }
+
+    return n_misses;
+}
+
+INLINE_FN int count_mismatches_features(const FBOUND_T* RESTRICT X, const NFEAT_T* RESTRICT feat_ids,
+                                        const FBOUND_T* RESTRICT feat_bounds, int n_feats, int limit,
+                                        int* RESTRICT first_mismatch_id) {
+    int n_misses = 0;
+    *first_mismatch_id = -1;
+
+    for (int i = 0; i < n_feats; ++i) {
+        const int fid = (int)feat_ids[i];
+        const FBOUND_T value = get_feature_value(X, 0, 0, fid);
+        if (feat_in_bounds(value, feat_bounds, i))
+            continue;
+
+        if (n_misses == 0)
+            *first_mismatch_id = fid;
+
+        n_misses++;
+        if (n_misses >= limit)
+            return limit;
+    }
+
+    return n_misses;
+}

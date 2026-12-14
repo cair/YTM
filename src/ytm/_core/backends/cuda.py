@@ -230,6 +230,33 @@ class CUDADevice(BaseDevice[BuffersT, ConfigT, cp.ndarray]):
         self.cu.bit_pack_X(bs * cfg._n_patches * cfg._n_bin_feat_chunks * self._warp_size, (Xb, np.int32(bs), x_bits))
         return x_bits
 
+    def _clause_mismatches(self, Xb: cp.ndarray, bs: int, limit: int) -> tuple[cp.ndarray, cp.ndarray]:
+        cfg = self.config
+        pc = self.packed_clauses
+
+        n_misses_per_clause = cp.empty((bs, cfg._total_clauses), dtype=cfg._nfeat_dtype)
+        first_miss_id_per_clause = cp.empty((bs, cfg._total_clauses), dtype=np.int32)
+        x_bits = self._bit_pack_X(Xb, bs)
+
+        self.cu.clause_mismatches(
+            bs * cfg._total_clauses,
+            (
+                Xb,
+                x_bits,
+                np.int32(bs),
+                np.int32(limit),
+                pc.clause_feat_bounds,
+                pc.clause_feat_ids,
+                pc.clause_n_feats,
+                pc.clause_pos_bits,
+                pc.clause_neg_bits,
+                pc.has_contra,
+                n_misses_per_clause,
+                first_miss_id_per_clause,
+            ),
+        )
+        return n_misses_per_clause, first_miss_id_per_clause
+
     def _clause_outputs(self, Xb: cp.ndarray, bs: int) -> cp.ndarray:
         cfg = self.config
         pc = self.packed_clauses

@@ -311,3 +311,38 @@ void vote_sum(const int8_t* restrict clause_outputs, const float* restrict claus
                 sums_e[class_id] = 0.0f;
     }
 }
+
+void clause_mismatches(const FBOUND_T* restrict X, const uint64_t* restrict x_bits, const int N, const int limit,
+                       const FBOUND_T* restrict clause_feat_bounds, const NFEAT_T* restrict clause_feat_ids,
+                       const NFEAT_T* restrict clause_n_feats, const uint64_t* restrict clause_pos_bits,
+                       const uint64_t* restrict clause_neg_bits, const int8_t* restrict has_contra,
+                       NFEAT_T* restrict n_misses_per_clause, int32_t* restrict first_miss_id_per_clause) {
+#pragma omp parallel for schedule(static) num_threads(ytm_n_threads)
+    for (ull idx = 0; idx < (ull)N * TOTAL_CLAUSES; idx++) {
+        const ull e = idx / (ull)TOTAL_CLAUSES;
+        const ull clause = idx % (ull)TOTAL_CLAUSES;
+
+        int n_misses = limit;
+        int first_miss_id = -1;
+
+        if (!has_contra[clause]) {
+            if (ALL_BINARY_FEATS) {
+                const uint64_t* xe_bits = &x_bits[e * N_BIN_FEAT_CHUNKS];
+                const uint64_t* pos_bits = &clause_pos_bits[clause * N_BIN_FEAT_CHUNKS];
+                const uint64_t* neg_bits = &clause_neg_bits[clause * N_BIN_FEAT_CHUNKS];
+
+                n_misses = count_mismatches_bits(xe_bits, pos_bits, neg_bits, limit, &first_miss_id);
+            } else {
+                const FBOUND_T* Xe = &X[sample_offset(e)];
+                const NFEAT_T* feat_ids = &clause_feat_ids[feat_ids_offset(clause, 0)];
+                const FBOUND_T* feat_bounds = &clause_feat_bounds[feat_bounds_offset(clause, 0, 0)];
+                const int n_feats = (int)clause_n_feats[clause];
+
+                n_misses = count_mismatches_features(Xe, feat_ids, feat_bounds, n_feats, limit, &first_miss_id);
+            }
+        }
+
+        n_misses_per_clause[idx] = (NFEAT_T)n_misses;
+        first_miss_id_per_clause[idx] = first_miss_id;
+    }
+}

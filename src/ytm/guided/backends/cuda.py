@@ -81,3 +81,6 @@ class CUDADevice(CoreCUDADevice[GuidedFitBuffers, TMConfig]):
         self.cu.votes_activation_batch(bs * self._warp_size, (votes, np.int32(bs), y_prob))
 
         return votes / np.float32(self.config._norm), y_prob
+
+    def loss_sensitivity(self, X: np.ndarray, Y: np.ndarray, force_repack: bool = False) -> np.ndarray:
+        raise NotImplementedError

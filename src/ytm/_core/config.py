@@ -300,10 +300,9 @@ class BaseTMConfig:
         self._literal_offsets = np.zeros(self._n_raw_patch_feats + 1, dtype=np.int32)
         self._literal_offsets[1:] = np.cumsum(self._therm_bits)
 
-        # final number of actual literals
-        self._n_literals = self._n_patch_feats + self._n_position_feats
-        if self.negated_literals:
-            self._n_literals *= 2
+        # final number of featurs and literals
+        self._n_features = self._n_patch_feats + self._n_position_feats
+        self._n_literals = self._n_features * (2 if self.negated_literals else 1)
 
         # Clause budget
         if self.max_includes is None or self.max_includes <= 0 or self.max_includes > self._n_literals:

@@ -46,3 +46,27 @@ class BaseTM(CoreBaseTM):
 
     def post_epoch(self) -> float:
         return float(self._loss_sum) / self.dev.buf.N
+
+    def loss_sensitivity(self, X: np.ndarray, Y: np.ndarray, force_repack: bool = False) -> np.ndarray:
+        """Change in loss of each sample when one input feature is changed while keeping the rest fixed.
+
+        Parameters
+        ----------
+        X : array-like of int, shape ``(N, *dim)`` or ``(N, prod(dim))``
+            Inputs, binary features.
+
+        Y : array-like
+            Targets, as for ``fit``.
+
+        force_repack : bool, default=False
+            Force repacking of all the clauses.
+
+        Returns
+        -------
+        ndarray of shape (N, prod(dim)), float32
+            ``L(sample with feature f flipped) - L(sample)``, where ``L`` is the loss of the model's ``act_loss``.
+        """
+        assert X.shape[0] == Y.shape[0], "X and Y must have the same number of samples."
+        if self.config._n_patches > 1:
+            raise NotImplementedError("loss_sensitivity does not support convolution yet.")
+        return self.dev.loss_sensitivity(self.config.prepare_X(X), self.config.prepare_Y(Y), force_repack)

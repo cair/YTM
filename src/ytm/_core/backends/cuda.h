@@ -21,6 +21,9 @@ typedef unsigned long long uint64_t;
 #define RESTRICT __restrict__
 #define LANE_COUNT WARP_SIZE
 
+INLINE_FN int popc64(uint64_t v) { return __popcll(v); }
+INLINE_FN int ffs64(uint64_t v) { return __ffsll((long long)v); }
+
 #define WARP_STRIDE_LOOP(var, count) for (ull var = warp_id; var < (ull)(count); var += total_warps)
 
 #define GRID_STRIDE_LOOP(var, count)                                                                                   \

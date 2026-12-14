@@ -168,6 +168,35 @@ class CPUDevice(BaseDevice[BuffersT, ConfigT, np.ndarray]):
         self.lib.bit_pack_X(p_Xb, c_int(bs), x_bits.ctypes.data_as(uint64_p))
         return x_bits
 
+    def _clause_mismatches(self, Xb: np.ndarray, bs: int, limit: int) -> tuple[np.ndarray, np.ndarray]:
+        pc = self.packed_clauses
+        cfg = self.config
+
+        Xb = np.asarray(Xb, dtype=cfg._fbound_dtype, order="C")
+        p_Xb = Xb.ctypes.data_as(POINTER(np.ctypeslib.as_ctypes_type(cfg._fbound_dtype)))
+        x_bits = self._bit_pack_X(p_Xb, bs)
+        p_x_bits = None if x_bits is None else x_bits.ctypes.data_as(uint64_p)
+
+        n_misses_per_clause = np.empty((bs, cfg._total_clauses), dtype=cfg._nfeat_dtype)
+        first_miss_id_per_clause = np.empty((bs, cfg._total_clauses), dtype=np.int32)
+        nfeat_p = POINTER(np.ctypeslib.as_ctypes_type(cfg._nfeat_dtype))
+
+        self.lib.clause_mismatches(
+            p_Xb,
+            p_x_bits,
+            c_int(bs),
+            c_int(limit),
+            pc.p_clause_feat_bounds,
+            pc.p_clause_feat_ids,
+            pc.p_clause_n_feats,
+            pc.p_clause_pos_bits,
+            pc.p_clause_neg_bits,
+            pc.p_has_contra,
+            n_misses_per_clause.ctypes.data_as(nfeat_p),
+            first_miss_id_per_clause.ctypes.data_as(int32_p),
+        )
+        return n_misses_per_clause, first_miss_id_per_clause
+
     def _clause_outputs(self, Xb: np.ndarray, bs: int) -> np.ndarray:
         pc = self.packed_clauses
         cfg = self.config
