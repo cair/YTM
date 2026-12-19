@@ -64,13 +64,13 @@ markers = [
 [tool.pixi.workspace]
 channels = ["conda-forge"]
 platforms = [
-    { name = "linux-cpu", platform = "linux-64" },
-    { name = "win-cpu", platform = "win-64" },
+    { name = "linux-cpu", subdir = "linux-64" },
+    { name = "win-cpu", subdir = "win-64" },
     "osx-arm64",
 
     # CUDA platforms
-    { name = "linux-cuda", platform = "linux-64", cuda = "12" },
-    { name = "win-cuda", platform = "win-64", cuda = "12" },
+    { name = "linux-cuda", subdir = "linux-64", cuda = "12" },
+    { name = "win-cuda", subdir = "win-64", cuda = "12" },
 ]
 
 ## Compiler and openmp
