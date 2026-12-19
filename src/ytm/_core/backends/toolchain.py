@@ -89,7 +89,9 @@ def _omp_flag_candidates() -> list[tuple[list[str], list[str], pathlib.Path | No
     if platform.system() != "Darwin":
         return [(["-fopenmp"], [], None)]
 
-    out: list[tuple[list[str], list[str], pathlib.Path | None]] = [(["-Xpreprocessor", "-fopenmp"], ["-Wl,-undefined,dynamic_lookup"], None)]
+    out: list[tuple[list[str], list[str], pathlib.Path | None]] = [
+        (["-Xpreprocessor", "-fopenmp"], ["-Wl,-undefined,dynamic_lookup"], None)
+    ]
     for prefix in _darwin_openmp_prefixes():
         out.append(
             (

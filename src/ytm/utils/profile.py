@@ -218,6 +218,7 @@ class Profile:
     vram_delta : int or None
         Last VRAM sample minus first.
     """
+
     elapsed: float
     ram_start: int
     ram_peak: int

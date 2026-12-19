@@ -23,9 +23,9 @@ from sklearn.metrics import mean_absolute_error, r2_score, root_mean_squared_err
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import KBinsDiscretizer
 
-from ytm.tm import RegressionTM as DiscreteTM
 from ytm.guided import RegressionTM as GuidedTM
 from ytm.guided.backends.act_loss import MAE, MSE, Huber
+from ytm.tm import RegressionTM as DiscreteTM
 from ytm.utils import Timer, print_table
 
 ACT_LOSSES = {"mse": MSE, "mae": MAE, "huber": Huber}

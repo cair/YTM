@@ -17,25 +17,30 @@ ROOT = pathlib.Path(__file__).parents[1]
 SAN = "-fsanitize=address,undefined,float-divide-by-zero,float-cast-overflow -fno-sanitize-recover=all -fno-omit-frame-pointer"
 
 CONFIGS = {
-    "discrete_flat_binary": dict(backend="discrete", kw=dict(n_clauses=6, s=3.0, dim=[4, 1, 1], n_classes=3)),
-    "discrete_flat_therm_uncoalesced": dict(
-        backend="discrete", kw=dict(n_clauses=4, s=3.0, dim=[3, 1, 1], n_classes=2, feat_maxs=3, coalesced=False)
-    ),
-    "discrete_conv": dict(backend="discrete", kw=dict(n_clauses=4, s=3.0, dim=[1, 6, 1], n_classes=2, patch_dim=[1, 3])),
-    "discrete_patch_not_image": dict(
-        backend="discrete", kw=dict(n_clauses=3, s=3.0, dim=[10, 10, 1], n_classes=2, patch_dim=[8, 8], stride=[5, 5])
-    ),
-    "guided_exact": dict(backend="guided", kw=dict(n_clauses=6, s=3.0, dim=[4, 1, 1], n_classes=3)),
-    "guided_uncoalesced": dict(backend="guided", kw=dict(n_clauses=4, s=3.0, dim=[4, 1, 1], n_classes=2, coalesced=False)),
-    "guided_conv_therm": dict(backend="guided", kw=dict(n_clauses=4, s=3.0, dim=[1, 6, 1], n_classes=2, patch_dim=[1, 3], feat_maxs=3)),
-    "discrete_one_class": dict(backend="discrete", kind="binary", kw=dict(n_clauses=4, s=3.0, dim=[4, 1, 1])),
-    "discrete_one_clause": dict(backend="discrete", kw=dict(n_clauses=1, s=3.0, dim=[2, 1, 1], n_classes=2)),
+    "discrete_flat_binary": {"backend": "discrete", "kw": {"n_clauses": 6, "s": 3.0, "dim": [4, 1, 1], "n_classes": 3}},
+    "discrete_flat_therm_uncoalesced": {
+        "backend": "discrete",
+        "kw": {"n_clauses": 4, "s": 3.0, "dim": [3, 1, 1], "n_classes": 2, "feat_maxs": 3, "coalesced": False},
+    },
+    "discrete_conv": {"backend": "discrete", "kw": {"n_clauses": 4, "s": 3.0, "dim": [1, 6, 1], "n_classes": 2, "patch_dim": [1, 3]}},
+    "discrete_patch_not_image": {
+        "backend": "discrete",
+        "kw": {"n_clauses": 3, "s": 3.0, "dim": [10, 10, 1], "n_classes": 2, "patch_dim": [8, 8], "stride": [5, 5]},
+    },
+    "guided_exact": {"backend": "guided", "kw": {"n_clauses": 6, "s": 3.0, "dim": [4, 1, 1], "n_classes": 3}},
+    "guided_uncoalesced": {"backend": "guided", "kw": {"n_clauses": 4, "s": 3.0, "dim": [4, 1, 1], "n_classes": 2, "coalesced": False}},
+    "guided_conv_therm": {
+        "backend": "guided",
+        "kw": {"n_clauses": 4, "s": 3.0, "dim": [1, 6, 1], "n_classes": 2, "patch_dim": [1, 3], "feat_maxs": 3},
+    },
+    "discrete_one_class": {"backend": "discrete", "kind": "binary", "kw": {"n_clauses": 4, "s": 3.0, "dim": [4, 1, 1]}},
+    "discrete_one_clause": {"backend": "discrete", "kw": {"n_clauses": 1, "s": 3.0, "dim": [2, 1, 1], "n_classes": 2}},
 }
 
 
 def _run(cmd, env_extra=None):
     env = {**os.environ, "TQDM_DISABLE": "1", **(env_extra or {})}
-    return subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, timeout=900)
+    return subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, timeout=900, check=False)
 
 
 def _libs():

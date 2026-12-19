@@ -1,3 +1,4 @@
+import itertools
 import re
 from io import BytesIO
 
@@ -100,7 +101,7 @@ def load_go_emotions(max_features: int):
 
     def analyze(doc):
         tokens = [lemmatizer.lemmatize(t) for t in tokenizer.tokenize(url.sub("URL", doc)) if t.lower() not in stop]
-        return tokens + [f"{a} {b}" for a, b in zip(tokens, tokens[1:])]
+        return tokens + [f"{a} {b}" for a, b in itertools.pairwise(tokens)]
 
     vectorizer = CountVectorizer(analyzer=analyze, binary=True, max_features=max_features)
     X_train = vectorizer.fit_transform(ds["train"]["text"])

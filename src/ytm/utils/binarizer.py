@@ -132,22 +132,16 @@ class Binarizer:
 
         if self.encoding == "thermometer":
             if self.edge_bins:
-                assert X.shape[-1] == self.bins + 2, (
-                    f"Last dim should contain {self.bins + 2} elements, got {X.shape[-1]}"
-                )
+                assert X.shape[-1] == self.bins + 2, f"Last dim should contain {self.bins + 2} elements, got {X.shape[-1]}"
             else:
                 assert X.shape[-1] == self.bins, f"Last dim should contain {self.bins} elements, got {X.shape[-1]}"
             return self._collapse_thermometer(X)
 
         elif self.encoding == "onehot":
             if self.edge_bins:
-                assert X.shape[-1] == self.bins + 3, (
-                    f"Last dim should contain {self.bins + 3} elements, got {X.shape[-1]}"
-                )
+                assert X.shape[-1] == self.bins + 3, f"Last dim should contain {self.bins + 3} elements, got {X.shape[-1]}"
             else:
-                assert X.shape[-1] == self.bins + 1, (
-                    f"Last dim should contain {self.bins + 1} elements, got {X.shape[-1]}"
-                )
+                assert X.shape[-1] == self.bins + 1, f"Last dim should contain {self.bins + 1} elements, got {X.shape[-1]}"
             return self._collapse_onehot(X)
         else:
             raise ValueError(f"Unknown encoding: {self.encoding}")
@@ -188,5 +182,3 @@ class Binarizer:
         """
         self.fit(X)
         return self.transform(X)
-
-

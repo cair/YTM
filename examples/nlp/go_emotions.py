@@ -19,6 +19,7 @@ Options:
 """
 
 import argparse
+import itertools
 import re
 
 import nltk
@@ -30,9 +31,9 @@ from nltk.tokenize import TweetTokenizer
 from sklearn.feature_extraction.text import CountVectorizer
 from sklearn.metrics import average_precision_score, f1_score, roc_auc_score
 
-from ytm.tm import MultiOutputTM as DiscreteTM
 from ytm.guided import MultiOutputTM as GuidedTM
 from ytm.guided.backends.act_loss import ASL, SigmoidBCE
+from ytm.tm import MultiOutputTM as DiscreteTM
 from ytm.utils import Timer, print_table
 
 ACT_LOSSES = {
@@ -60,7 +61,7 @@ def load_go_emotions(max_features: int):
 
     def analyze(doc):
         tokens = [lemmatizer.lemmatize(t) for t in tokenizer.tokenize(url.sub("URL", doc)) if t.lower() not in stop]
-        return tokens + [f"{a} {b}" for a, b in zip(tokens, tokens[1:])]
+        return tokens + [f"{a} {b}" for a, b in itertools.pairwise(tokens)]
 
     vectorizer = CountVectorizer(analyzer=analyze, binary=True, max_features=max_features)
     X_train = vectorizer.fit_transform(ds["train"]["text"])
