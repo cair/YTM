@@ -34,6 +34,8 @@ STUB = """
 #define N_RAW_PATCH_FEATS 100
 #define N_LITERALS 272
 #define ALL_BINARY_FEATS 0
+#define BIN_FEAT_CHUNK_SZ 64
+#define N_BIN_FEAT_CHUNKS 2
 #define PATCH_HEIGHT 10
 #define FBOUND_T uint32_t
 #define NFEAT_T uint32_t
