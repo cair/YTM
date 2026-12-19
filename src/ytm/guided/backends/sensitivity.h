@@ -5,6 +5,14 @@
 #include "act.h"
 #endif
 
+/*
+ * Compute the activated outputs and loss for one sample.
+ *
+ * Arguments:
+ *   votes  Class votes for the sample, shape (CLASSES).
+ *   y      Targets for the sample, shape (CLASSES).
+ *   y_hat  Output workspace for activated values, shape (CLASSES).
+ */
 INLINE_FN float sample_loss(const float* RESTRICT votes, const float* RESTRICT y, float* RESTRICT y_hat) {
     float z_max, log_total;
     float loss = 0.0f;
@@ -17,6 +25,26 @@ INLINE_FN float sample_loss(const float* RESTRICT votes, const float* RESTRICT y
     return loss;
 }
 
+/*
+ * Compute loss changes for every candidate value of one input feature.
+ *
+ * Arguments:
+ *   fid                  Raw input feature index.
+ *   value_now            Current value of that feature.
+ *   n_feat_values        Number of candidate values, including the current one.
+ *   votes                Original class votes for the sample, shape (CLASSES).
+ *   y                    Targets for the sample, shape (CLASSES).
+ *   base_loss            Loss before changing the feature.
+ *   n_misses             Clause mismatch counts for the current sample.
+ *   first_miss_id        First mismatching literal id for each clause, or -1.
+ *   feat_clause_ids      Clause ids grouped by feature.
+ *   feat_clause_offsets  Start and end offsets of each feature's clause group.
+ *   feat_clause_ranges   Included literal bounds for each feature/clause entry.
+ *   clause_weights       Signed clause weights, indexed by weight_offset().
+ *   new_votes            Scratch class-vote buffer, shape (CLASSES).
+ *   y_hat                Scratch activated-output buffer, shape (CLASSES).
+ *   out                  Output loss deltas, shape (n_feat_values).
+ */
 INLINE_FN void feat_loss_deltas(int fid, int value_now, int n_feat_values, const float* RESTRICT votes,
                                 const float* RESTRICT y, float base_loss, const NFEAT_T* RESTRICT n_misses,
                                 const int32_t* RESTRICT first_miss_id, const uint32_t* RESTRICT feat_clause_ids,

@@ -20,6 +20,7 @@ class CPUDevice(CoreCPUDevice[TMFitBuffers, TMConfig]):
 
     def _fit_eval(self, e: int) -> None:
         buf = self.buf
+        # Non-coalesced models sample active classes before evaluating the sample.
         if not self.config.coalesced:
             self.lib.sample_classes(buf.p_rng_keys, buf.p_label_probs, c_int(e), buf.p_class_active)
         super()._fit_eval(e)
@@ -55,6 +56,7 @@ class CPUDevice(CoreCPUDevice[TMFitBuffers, TMConfig]):
         self.lib.update_weights(buf.p_feedback_type, buf.p_t1a_t2_n, buf.p_t1a_t2_cid, self.p_clause_weights)
 
     def _infer_batch(self, Xb: np.ndarray, bs: int) -> tuple[np.ndarray, np.ndarray]:
+        """Return raw class sums and probabilities."""
         votes = self._votes_batch(Xb, bs)
         t_min, t_max = self.config._T_min, self.config._T_max
 

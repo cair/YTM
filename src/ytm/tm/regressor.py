@@ -88,11 +88,18 @@ class RegressionTM(BaseTM):
         self.fit_epoch(self.config.prepare_X(X), encoded_Y, clause_drop_p, shuffle, label_probs=label_probs)
 
     def _encode_Y(self, Y: np.ndarray) -> np.ndarray:
+        """Scale targets from ``y_range`` to class-sum targets in ``[0, T]``."""
         lo, hi = self.config.y_range
         return ((Y - lo) / (hi - lo)).astype(np.float32) * self.config._T_max
 
     def predict_proba(self, X: np.ndarray, force_repack: bool = False) -> np.ndarray:
-        """Not Implemented."""
+        """Prediction probabilities are not available for regression models.
+
+        Raises
+        ------
+        NotImplementedError
+            Always raised because regressors have no prediction probabilities.
+        """
         raise NotImplementedError("Regressors have no prediction probabilities.")
 
     def infer(self, X: np.ndarray, force_repack: bool = False) -> Inference:

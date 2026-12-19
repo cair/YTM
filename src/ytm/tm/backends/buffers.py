@@ -16,10 +16,10 @@ class TMFitBuffers(FitBuffers):
         Feedback of each clause per class on the current sample, one of ``FB_NONE``, ``FB_T1A``,
         ``FB_T1B``, ``FB_T2``.
 
-    prob : array of shape (n_classes,)
+    prob : array of shape (n_classes,), float32
         Signed update probability of each class for the current sample.
 
-    label_probs : array of shape (chunk, n_classes)
+    label_probs : array of shape (chunk, n_classes), float32
         Chance that each class gives feedback at all, per sample. A per-sample field.
     """
 

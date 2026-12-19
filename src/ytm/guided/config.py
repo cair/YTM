@@ -11,6 +11,7 @@ from .backends.act_loss import ActLoss, SoftmaxCE
 
 
 class DeltaLMethod(IntEnum):
+    r"""Method used to calculate $\delta L$, the loss when a clause output is flipped."""
     EXACT = 0
     FIRST_ORDER = 1
 
@@ -99,8 +100,33 @@ class TMConfig(BaseTMConfig):
         self._norm = clauses_per_class / (2.0 if self.negative_clauses else 1.0)
 
     def prepare_Y(self, Y: np.ndarray) -> np.ndarray:
-        """Check Y and convert it to one row of targets per sample. Class labels become one-hot; targets of shape
-        (N, n_classes), or (N,) for one class, are kept as given (one-hot, multi-hot or soft), each in ``[0, 1]``."""
+        """Check targets and return one row of targets per sample.
+
+        Class labels become one-hot. Existing one-hot, multi-hot, and soft
+        targets are preserved.
+
+        Parameters
+        ----------
+        Y : array-like
+            Class labels of shape (N,), or target values of shape
+            (N, n_classes). For one-class models, shape (N,) is also accepted.
+            Target values must be in ``[0, 1]``.
+
+        Returns
+        -------
+        ndarray of shape (N, n_classes)
+            Prepared targets.
+
+        Raises
+        ------
+        AssertionError
+            If supplied target values are outside ``[0, 1]``.
+
+        Warns
+        -----
+        UserWarning
+            If ``act_loss.normalized`` is enabled and target rows do not sum to 1.
+        """
         n_classes = self.n_classes
         Y = np.asarray(Y, order="C")
         if (Y.ndim == 2 and Y.shape[1] == n_classes) or n_classes == 1:
@@ -122,8 +148,26 @@ class TMConfig(BaseTMConfig):
 
 
 class RegressionTMConfig(TMConfig):
+    """Settings for guided regression TM models."""
+
     def prepare_Y(self, Y: np.ndarray) -> np.ndarray:
-        """Real-valued targets, shape (N,), as one column: (N, 1) float32."""
+        """Validate and convert real-valued targets to a float32 column vector.
+
+        Parameters
+        ----------
+        Y : ndarray of shape (N,)
+            Real-valued targets.
+
+        Returns
+        -------
+        ndarray of shape (N, 1), float32
+            Targets reshaped into a column vector.
+
+        Raises
+        ------
+        AssertionError
+            If ``Y`` is not one-dimensional.
+        """
         Y = np.asarray(Y)
         assert Y.ndim == 1, "Y must be 1D array (samples,)"
         return np.asarray(Y.reshape(-1, 1), dtype=np.float32, order="C")

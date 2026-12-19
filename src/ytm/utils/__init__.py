@@ -118,7 +118,7 @@ def norm_asymmetric(arr: np.ndarray, eps: float = 1e-9) -> np.ndarray:
     Parameters
     ----------
     arr : ndarray of shape (N, ...)
-        Input array. The first axis is the sample axis.
+        Input array. The first axis is the sample axis. Must be atleast 2D.
     eps : float, default=1e-9
         Added to each divisor to avoid division by zero.
 

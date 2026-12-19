@@ -18,46 +18,36 @@ class ActLoss:
 
     Attributes
     ----------
-    activation_name : str, mandatory
-        Name of the activation, for identification.
+    activation_name : str
+        Required. Name of the activation.
 
-    activation_expr : str, mandatory
-        C expression of the activation of one output, in terms of its pre-activation ``z`` (``votes / NORM``).
-        When ``normalized`` is True it may also use ``z_max``, the largest ``z`` of the sample.
+    activation_expr : str
+        Required. C expression of the activation of one output, in terms of ``z`` (``votes / NORM``). When
+        ``normalized`` is True it may also use ``z_max``, the largest ``z`` of the sample.
 
-    loss_name : str, mandatory
-        Name of the loss, for identification.
+    loss_name : str
+        Required. Name of the loss.
 
-    loss_sum_c : dict of str to str, mandatory
-        Sums over the classes of one sample. Each key names a sum, each value is the C expression of one class's
-        term, in terms of ``c`` (class index), ``y`` (its target), ``y_hat`` (its activated output) and ``z`` (its
-        pre-activation). When ``normalized`` is True it may also use ``z_max`` and ``log_total``, the log of the sum
-        the outputs are divided by, so that ``log(y_hat) = z - z_max - log_total`` for softmax. Writing logs in terms
-        of ``z`` keeps them exact where ``y_hat`` rounds to 0 or 1. For example, softmax cross-entropy with a
-        gradient that is exact for targets not summing to 1 needs two sums::
+    loss_sum_c : dict of str to str
+        Required. Sums over the classes of one sample. Each key names a sum where value is the C expression of one
+        class's term using ``c``, ``y``, ``y_hat``, and ``z`` (plus ``z_max`` and ``log_total`` when ``normalized``
+        is True, so ``log(y_hat) = z - z_max - log_total`` for softmax).
 
-            loss_sum_c = {"ce": "-y * (z - z_max - log_total)", "y_sum": "y"}
+    loss_expr : str
+        Required. C expression of the loss of one sample, in terms of the keys of ``loss_sum_c``.
 
-        gives ``ce = sum_c -y_c * log(y_hat_c)`` and ``y_sum = sum_c y_c``, which ``loss_expr`` and
-        ``loss_grad_wrt_z`` can then use by name (``loss_expr = "ce"``, ``loss_grad_wrt_z = "y_sum * y_hat - y"``).
-
-    loss_expr : str, mandatory
-        C expression of the loss of one sample, in terms of the sum names (keys of ``loss_sum_c``).
-
-    loss_grad_wrt_z : str, mandatory
-        C expression of ``dL/dz_c``, the gradient of the loss with respect to ``z_c = votes_c / NORM`` of class
-        ``c``, in terms of the names available to ``loss_sum_c`` and the sum names (keys of ``loss_sum_c``).
+    loss_grad_wrt_z : str
+        Required. C expression of ``dL/dz_c``, using the names available to ``loss_sum_c`` and the sum names.
 
     preamble : str, default=""
-        C code placed before the loss: constants, per-class arrays, helper functions.
+        C code placed before the loss. For example, constants, per-class arrays, helper functions.
 
     decision_threshold : float or None, default=None
-        Activated output above which ``predict`` outputs 1, for multi-label and binary models. None makes
-        ``predict`` return the activated outputs. Change it with :meth:`set_decision_threshold`.
+        Activated output above which ``predict`` outputs 1, for multi-label and binary models. ``None`` leaves the
+        threshold unset. Change it with :meth:`set_decision_threshold`.
 
     normalized : bool, default=False
-        True to divide each activated output by the sum over all outputs, so they sum to 1 (the targets should
-        too). For example, softmax.
+        If True, divide each activated output by the sum over all outputs so they sum to 1 (e.g., softmax).
     """
 
     activation_name: str
@@ -76,22 +66,30 @@ class ActLoss:
         return init_repr(self)
 
     def set_decision_threshold(self, value: float | None) -> None:
-        """Set the activated output above which ``predict`` outputs 1."""
+        """Set the activated output above which ``predict`` outputs 1.
+
+        Parameters
+        ----------
+        value : float or None
+            New threshold for binary and multi-label predictions. ``None``
+            clears the threshold. Regression models ignore this setting.
+        """
         self.decision_threshold = value
 
     def _preamble_src(self) -> str:
-        """C code placed before the loss functions: ``preamble``. Subclasses override it to generate the code from
-        their current parameters."""
+        """Return C preamble placed before the loss functions."""
         return self.preamble
 
     def act_src_generator(self) -> str:
         """Generate the C source of ``compute_act(votes, y_hat, z_max_out, log_total_out)`` from ``activation_expr``.
 
-        For each output, ``z = votes / NORM`` and ``y_hat = activation_expr``. When ``normalized`` is True, ``z_max``
-        (largest ``z`` of the sample) is computed first, and each output is then divided by the sum over all outputs.
-        ``z_max`` and the log of that sum are written to ``z_max_out`` and ``log_total_out`` (0 when not
-        ``normalized``), for the loss. Either pointer can be NULL.
-        On CUDA the lanes of a warp share the classes of one sample (``LANE_LOOP``, ``lane_max``, ``lane_sum``).
+        - For each output, ``z = votes / NORM`` and ``y_hat = activation_expr``.
+        - When ``normalized`` is True, ``z_max`` (largest ``z`` of the sample)
+          is computed first, and each output is then divided by the sum over
+          all outputs.
+        - ``z_max`` and the log of that sum are written to ``z_max_out`` and
+          ``log_total_out`` (0 when not ``normalized``), for the loss. Either
+          pointer can be NULL.
 
         Returns
         -------
@@ -153,16 +151,15 @@ INLINE_FN void compute_act(const float* RESTRICT votes, float* RESTRICT y_hat, f
         Generates, in order:
 
         - ``preamble``.
-        - ``loss_sum_c_<name>(c, y, y_hat, z, z_max, log_total)`` for each key of ``loss_sum_c``: its expression for
-          one class.
+        - ``loss_sum_c_<name>(c, y, y_hat, z, z_max, log_total)`` for each key of ``loss_sum_c``: its expression for one class.
         - ``loss_from_sums(<sum names>)``: ``loss_expr`` as a function of the sums.
         - ``compute_loss(votes, ys, y_hats, z_max, log_total, loss_sums, loss_sums_per_class, grad, loss)``:
-          evaluates ``loss_sum_c`` for
-          every class and sums over the classes. Writes the per-class values to ``loss_sums_per_class``
-          (``loss_sums_per_class[k * CLASSES + c]`` for the ``k``-th key), their sums to ``loss_sums``, the loss to
-          ``loss`` and, per class, ``loss_grad_wrt_z`` to ``grad``. Any of the four pointers can be NULL, then that
-          output is skipped. In numpy terms, ``loss_sums = loss_sums_per_class.sum(axis=1)`` and
-          ``loss = loss_expr(*loss_sums)``.
+
+          - evaluates ``loss_sum_c`` for every class and sums over the classes.
+          - writes the per-class values to ``loss_sums_per_class``, sums to ``loss_sums``, the loss to ``loss`` and, per class,
+            ``loss_grad_wrt_z`` to ``grad``.
+          - any of the four pointers can be NULL, then that output is skipped.
+          - in numpy terms, ``loss_sums = loss_sums_per_class.sum(axis=1)`` and ``loss = loss_expr(*loss_sums)``.
 
         ``votes``, ``ys``, ``y_hats``, ``loss_sums``, ``loss_sums_per_class``, ``grad``, ``loss``, ``loss_from_sums``,
         ``loss_sum_c_<name>`` and ``<name>_c`` are reserved names.
@@ -231,7 +228,7 @@ INLINE_FN void compute_loss(const float* RESTRICT votes, const float* RESTRICT y
 """
 
     def delta_l_src_generator(self) -> str:
-        """Generate the C source of ``clause_delta_l``, the exact change in loss when one clause output flips.
+        """Generate the C source of ``clause_delta_l``, the change in loss when one clause output flips.
 
         ``clause_delta_l(clause, ck, votes, ys, y_hats, loss_sums, loss_sums_per_class, loss, clause_weights)``
         returns ``loss - L(z')``, where ``z'`` are the normalized votes with the clause flipped. Only the sums of
@@ -313,12 +310,19 @@ INLINE_FN float clause_delta_l(ull clause, int ck, const float* RESTRICT votes, 
 
 
 class SoftmaxCE(ActLoss):
-    """Softmax with cross-entropy, for single-label classification.
+    r"""Softmax with cross-entropy, for single-label classification.
+
+    Sets ``decision_threshold=0.5`` and ``normalized=True``.
+
+    .. math::
+
+        L = -\sum_c w_c y_c \log \hat{y}_c, \qquad
+        \hat{y}_c = \frac{\exp(z_c - z_{\max})}{\sum_j \exp(z_j - z_{\max})}
 
     Parameters
     ----------
-    weights : array-like of float, default=None
-        Per-class weights, one per class. None weights every class by 1.
+    weights : array-like of float, optional
+        Per-class weights, one per class. ``None`` weights every class by 1.
     """
 
     activation_name = "softmax"
@@ -345,15 +349,21 @@ class SoftmaxCE(ActLoss):
 
 
 class SigmoidBCE(ActLoss):
-    """Sigmoid with binary cross-entropy per class, for binary and multi-label classification.
+    r"""Sigmoid with binary cross-entropy per class, for binary and multi-label classification.
+
+    Sets ``decision_threshold=0.5`` and ``normalized=False``.
+
+    .. math::
+
+        L = -\sum_c \left[w_c^+ y_c \log \hat{y}_c + w_c^- (1 - y_c) \log(1 - \hat{y}_c)\right], \qquad
+        \hat{y}_c = \sigma(z_c)
 
     Parameters
     ----------
-    pos_weights : array-like of float, default=None
-        Per-class weights of the positive term, one per class. None weights it by 1.
-
-    neg_weights : array-like of float, default=None
-        Per-class weights of the negative term, one per class. None weights it by 1.
+    pos_weights : array-like of float, optional
+        Per-class weights of the positive term, one per class. ``None`` weights it by 1.
+    neg_weights : array-like of float, optional
+        Per-class weights of the negative term, one per class. ``None`` weights it by 1.
     """
 
     activation_name = "sigmoid"
@@ -394,7 +404,14 @@ static const float _neg_weights[CLASSES] = {{{_c_array(neg_weights)}}};
 
 
 class MSE(ActLoss):
-    """Identity with squared error, for regression."""
+    r"""Identity with squared error, for regression.
+
+    Sets ``decision_threshold=0.0`` and ``normalized=False``.
+
+    .. math::
+
+        L = \sum_c (y_c - \hat{y}_c)^2, \qquad \hat{y}_c = z_c
+    """
 
     activation_name = "identity"
     activation_expr = "z"
@@ -408,7 +425,14 @@ class MSE(ActLoss):
 
 
 class MAE(ActLoss):
-    """Identity with absolute error, for regression."""
+    r"""Identity with absolute error, for regression.
+
+    Sets ``decision_threshold=0.0`` and ``normalized=False``.
+
+    .. math::
+
+        L = \sum_c |y_c - \hat{y}_c|, \qquad \hat{y}_c = z_c
+    """
 
     activation_name = "identity"
     activation_expr = "z"
@@ -422,12 +446,27 @@ class MAE(ActLoss):
 
 
 class Huber(ActLoss):
-    """Identity with Huber loss, for regression. Squared error near 0, absolute error beyond ``delta``.
+    r"""Identity with Huber loss, for regression.
+
+    Sets ``decision_threshold=0.0`` and ``normalized=False``. With :math:`\hat{y}_c = z_c` and
+    :math:`e_c = y_c - \hat{y}_c`:
+
+    .. math::
+
+        L = \sum_c \begin{cases}
+            \tfrac{1}{2} e_c^2, & |e_c| \le \delta, \\
+            \delta (|e_c| - \tfrac{1}{2}\delta), & |e_c| > \delta.
+        \end{cases}
 
     Parameters
     ----------
     delta : float, default=1.0
-        Error size where the loss switches from squared to absolute, must be > 0.
+        Threshold where loss switches from squared to absolute, must be > 0.
+
+    References
+    ----------
+    .. [1] P. J. Huber, "Robust Estimation of a Location Parameter," *Ann. Math. Statist.*, 35(1):73-101, 1964.
+       `doi:10.1214/aoms/1177703732 <https://doi.org/10.1214/aoms/1177703732>`_
     """
 
     activation_name = "identity"
@@ -450,21 +489,33 @@ class Huber(ActLoss):
 
 
 class ASL(ActLoss):
-    """Sigmoid with asymmetric loss, for multi-label classification with many negatives.
+    r"""Sigmoid with asymmetric loss, for multi-label classification with many negatives.
+
+    Sets ``decision_threshold=0.5`` and ``normalized=False``. With :math:`p_c = \operatorname{clip}(\sigma(z_c),
+    \varepsilon, 1 - \varepsilon)` and shifted :math:`p_{m,c} = \operatorname{clip}(\max(p_c - m, 0), \varepsilon,
+    1 - \varepsilon)` (:math:`m = \text{clip}`):
+
+    .. math::
+
+        L = -\sum_c \left[
+            y_c (1 - p_c)^{\gamma_+} \log p_c
+            + (1 - y_c) p_{m,c}^{\gamma_-} \log(1 - p_{m,c})
+        \right]
 
     Parameters
     ----------
     gamma_pos : float, default=0.0
         Focusing exponent of the positive term, must be >= 0.
-
     gamma_neg : float, default=4.0
-        Focusing exponent of the negative term, must be >= 0.
-
+        Focusing exponent of the negative term, must be >= 0. Higher values down-weight easy negatives.
     clip : float, default=0.05
-        Probability margin shifted off the negatives, in ``[0, 1)``. 0 turns it off.
-
+        Probability margin shifted off negatives, in ``[0, 1)``. ``0`` disables it.
     eps : float, default=1e-7
         Clamps probabilities to ``[eps, 1 - eps]``, must be > 0.
+
+    References
+    ----------
+    .. [1] T. Ridnik et al., "Asymmetric Loss For Multi-Label Classification," *ICCV*, 2021. `arXiv:2009.14119 <https://arxiv.org/abs/2009.14119>`_
     """
 
     activation_name = "sigmoid"
@@ -517,18 +568,27 @@ INLINE_FN float _asl_grad(float y, float y_hat) {{
 
 
 class SCE(ActLoss):
-    """Softmax with symmetric cross-entropy (cross-entropy plus reverse cross-entropy), for noisy labels.
+    r"""Softmax with symmetric cross-entropy, for noisy labels.
+
+    Sets ``decision_threshold=0.5`` and ``normalized=True``. With softmax outputs :math:`\hat{y}_c`:
+
+    .. math::
+
+        L = -\alpha \sum_c y_c \log \hat{y}_c - \beta \sum_c \hat{y}_c \log(y_c + \varepsilon)
 
     Parameters
     ----------
     alpha : float, default=1.0
-        Weight of the cross-entropy term, must be >= 0.
-
+        Weight of the standard cross-entropy term, must be >= 0.
     beta : float, default=1.0
-        Weight of the reverse cross-entropy term, must be >= 0.
-
+        Weight of the noise-robust reverse cross-entropy term, must be >= 0.
     eps : float, default=1e-4
-        Added to the targets inside the reverse term's log, must be > 0.
+        Added to targets inside the reverse term's log, must be > 0.
+
+    References
+    ----------
+    .. [1] Y. Wang et al., "Symmetric Cross Entropy for Robust Learning with Noisy Labels," *ICCV*, 2019.
+       `arXiv:1908.06112 <https://arxiv.org/abs/1908.06112>`_
     """
 
     activation_name = "softmax"
@@ -556,18 +616,32 @@ class SCE(ActLoss):
 
 
 class Tversky(ActLoss):
-    """Sigmoid with Tversky loss over the classes of a sample, for multi-label classification.
+    r"""Sigmoid with Tversky loss over the classes of a sample, for multi-label classification.
+
+    Sets ``decision_threshold=0.5`` and ``normalized=False``. With :math:`\hat{y}_c = \sigma(z_c)`,
+    :math:`\mathrm{TP} = \sum_c y_c \hat{y}_c`, :math:`\mathrm{FP} = \sum_c (1 - y_c) \hat{y}_c`, and
+    :math:`\mathrm{FN} = \sum_c y_c (1 - \hat{y}_c)`:
+
+    .. math::
+
+        L = 1 - \frac{\mathrm{TP} + \varepsilon}
+                     {\mathrm{TP} + \alpha\,\mathrm{FP} + \beta\,\mathrm{FN} + \varepsilon}
+
+    ``alpha = beta = 0.5`` is soft Dice loss; ``alpha = beta = 1.0`` is soft Jaccard loss.
 
     Parameters
     ----------
     alpha : float, default=0.5
-        Weight of false positives, must be >= 0.
-
+        Weight of false positives, must be >= 0. Larger ``alpha`` favors precision.
     beta : float, default=0.5
-        Weight of false negatives, must be >= 0.
-
+        Weight of false negatives, must be >= 0. Larger ``beta`` favors recall.
     eps : float, default=1e-7
-        Added to the numerator and denominator, must be > 0.
+        Added to numerator and denominator, must be > 0.
+
+    References
+    ----------
+    .. [1] S. S. M. Salehi, D. Erdogmus, and A. Gholipour, "Tversky Loss Function for Image Segmentation Using 3D
+       Fully Convolutional Deep Networks," *MLMI (MICCAI)*, 2017. `arXiv:1706.05721 <https://arxiv.org/abs/1706.05721>`_
     """
 
     activation_name = "sigmoid"
@@ -597,15 +671,27 @@ class Tversky(ActLoss):
 
 
 class FocalBCE(ActLoss):
-    """Sigmoid with focal binary cross-entropy per class, for imbalanced binary and multi-label classification.
+    r"""Sigmoid with focal binary cross-entropy per class, for imbalanced binary and multi-label classification.
+
+    Sets ``decision_threshold=0.5`` and ``normalized=False``. With :math:`\hat{y}_c = \sigma(z_c)`:
+
+    .. math::
+
+        L = -\sum_c \left[
+            \alpha y_c (1 - \hat{y}_c)^\gamma \log \hat{y}_c
+            + (1 - \alpha)(1 - y_c) \hat{y}_c^\gamma \log(1 - \hat{y}_c)
+        \right]
 
     Parameters
     ----------
     alpha : float, default=0.25
         Weight of the positive term, in ``[0, 1]``. The negative term gets ``1 - alpha``.
-
     gamma : float, default=2.0
-        Focusing exponent, must be >= 0. 0 gives weighted binary cross-entropy.
+        Focusing exponent, must be >= 0. Higher values focus on harder examples; ``0`` gives weighted BCE.
+
+    References
+    ----------
+    .. [1] T.-Y. Lin et al., "Focal Loss for Dense Object Detection," *ICCV*, 2017. `arXiv:1708.02002 <https://arxiv.org/abs/1708.02002>`_
     """
 
     activation_name = "sigmoid"
@@ -643,18 +729,26 @@ INLINE_FN float _focal_bce_grad(float y, float y_hat, float z) {{
 
 
 class FocalCE(ActLoss):
-    """Softmax with focal cross-entropy, for imbalanced single-label classification.
+    r"""Softmax with focal cross-entropy, for imbalanced single-label classification.
+
+    Sets ``decision_threshold=0.5`` and ``normalized=True``. With softmax outputs :math:`\hat{y}_c`:
+
+    .. math::
+
+        L = -\alpha \sum_c y_c \max(1 - \hat{y}_c, \varepsilon)^\gamma \log \hat{y}_c
 
     Parameters
     ----------
     alpha : float, default=1.0
         Overall weight, must be >= 0.
-
     gamma : float, default=2.0
-        Focusing exponent, must be >= 0. 0 gives cross-entropy.
-
+        Focusing exponent, must be >= 0. Higher values focus on harder examples; ``0`` gives CE.
     eps : float, default=1e-7
-        Floors ``1 - p`` and is added to ``p`` where the gradient divides by it, must be > 0.
+        Floors ``1 - p`` and is added to ``p`` in the gradient denominator, must be > 0.
+
+    References
+    ----------
+    .. [1] T.-Y. Lin et al., "Focal Loss for Dense Object Detection," *ICCV*, 2017. `arXiv:1708.02002 <https://arxiv.org/abs/1708.02002>`_
     """
 
     activation_name = "softmax"
@@ -689,25 +783,33 @@ INLINE_FN float _focal_ce_g(float y, float p, float log_p) {{
 
 
 class CumulativeLogitLoss(ActLoss):
-    """Sigmoid with the ordinal (cumulative logit) negative log-likelihood, for targets on ``n_levels + 1`` levels.
+    r"""Sigmoid with the ordinal (cumulative logit) negative log-likelihood, for targets on ``n_levels + 1`` levels.
 
-    Each output has a level ``k`` in ``0..n_levels``, given by the target ``y = k / n_levels``, and logit thresholds
-    ``c_1 < ... < c_n`` with ``P(level >= j) = sigmoid(z - c_j)``. The loss of one output is
-    ``-log(sigmoid(z - c_k) - sigmoid(z - c_{k+1}))``, with ``c_0 = -inf`` and ``c_{n+1} = +inf``. Its gradient
-    is ``sigmoid(z - c_k) + sigmoid(z - c_{k+1}) - 1``. The activated output ``sigmoid(z)`` is the probability of a
-    level above threshold 0, not the expected level.
+    Inherits ``decision_threshold=None`` and ``normalized=False``. For level :math:`k \in \{0, \dots, n\}` given by
+    :math:`y = k / n` and thresholds :math:`c_0 = -\infty < c_1 < \dots < c_n < c_{n+1} = +\infty` with
+    :math:`P(\text{level} \ge j) = \sigma(z - c_j)`:
+
+    .. math::
+
+        L = -\log\bigl(\sigma(z - c_k) - \sigma(z - c_{k+1})\bigr), \qquad
+        \frac{\partial L}{\partial z} = \sigma(z - c_k) + \sigma(z - c_{k+1}) - 1
+
+    The activated output :math:`\sigma(z)` is the probability of a level above threshold 0, not the expected level.
 
     Parameters
     ----------
     n_levels : int
         Highest level, at least 1. ``logit_thresholds`` has one threshold per level above 0.
-
     logit_thresholds : array-like of float, shape (n_levels,) or (n_classes, n_levels)
-        Strictly increasing logit thresholds: shape (n_levels,) shared by all outputs, or (n_classes, n_levels) with
-        one row per output when ``per_output`` is True. See :meth:`from_Y`.
-
+        Strictly increasing logit thresholds: shape ``(n_levels,)`` shared by all outputs, or
+        ``(n_classes, n_levels)`` when ``per_output`` is True. See :meth:`from_Y`.
     per_output : bool, default=False
-        One row of thresholds per output (True) or thresholds shared by all outputs (False).
+        One row of thresholds per output (True) or shared thresholds (False).
+
+    References
+    ----------
+    .. [1] P. McCullagh, "Regression Models for Ordinal Data," *J. R. Stat. Soc. B*, 42(2), 1980.
+       `doi:10.1111/j.2517-6161.1980.tb01109.x <https://doi.org/10.1111/j.2517-6161.1980.tb01109.x>`_
     """
 
     activation_name = "sigmoid"
@@ -725,7 +827,22 @@ class CumulativeLogitLoss(ActLoss):
         self.loss_grad_wrt_z = "_cum_logit_grad(c, y, z)"
 
     def set_logit_thresholds(self, logit_thresholds: list[float] | np.ndarray) -> None:
-        """Set the logit thresholds. Models using this loss pick them up on their next ``fit`` or ``infer``."""
+        """Set logit thresholds for subsequent model fitting or inference.
+
+        Models using this loss regenerate their kernels from these thresholds
+        on the next ``fit`` or ``infer`` call.
+
+        Parameters
+        ----------
+        logit_thresholds : array-like of float, shape (n_levels,) or (n_classes, n_levels)
+            Strictly increasing thresholds. Use shape (n_classes, n_levels)
+            only when ``per_output=True``.
+
+        Raises
+        ------
+        AssertionError
+            If the shape is invalid or thresholds are not strictly increasing.
+        """
         thr = np.array(logit_thresholds, dtype=np.float64)
         self._check_thresholds(thr)
         self.logit_thresholds = thr
@@ -752,8 +869,12 @@ class CumulativeLogitLoss(ActLoss):
     def _generate_preamble(self, thr: np.ndarray) -> str:
         n = self.n_levels
         rows = thr if self.per_output else thr[None]
+        # Finite proxy for c_0 = -inf and c_{n+1} = +inf so softplusf stays finite.
         edges = np.full((len(rows), 1), 1e30)
         thr_table = np.concatenate([-edges, rows, edges], axis=1)
+        # sigmoid(z - c_k) - sigmoid(z - c_{k+1}) = (1 - exp(c_k - c_{k+1})) * sigmoid(z - c_k) * sigmoid(c_{k+1} - z),
+        # so -log(...) = softplus(c_k - z) + softplus(z - c_{k+1}) - log(-expm1(c_k - c_{k+1})).
+        # Outer levels (0 and n) have one infinite edge, so log_gap is log(1) = 0.
         log_gap = np.zeros((len(rows), n + 1))
         log_gap[:, 1:n] = np.log(-np.expm1(rows[:, :-1] - rows[:, 1:]))
         row = "c" if self.per_output else "0"
@@ -797,7 +918,7 @@ INLINE_FN float _cum_logit_grad(int c, float y, float z) {{
         n_levels : int
             Highest level.
 
-        Y : array of shape (N, n_classes)
+        Y : array-like of float, shape (N, n_classes)
             Training targets, ``level / n_levels``.
 
         per_output : bool, default=False
@@ -809,6 +930,12 @@ INLINE_FN float _cum_logit_grad(int c, float y, float z) {{
         Returns
         -------
         CumulativeLogitLoss
+            New loss instance with smoothed empirical logit thresholds.
+
+        Raises
+        ------
+        AssertionError
+            If ``smooth <= 0``.
         """
 
         assert smooth > 0, f"smooth must be > 0, got {smooth}"

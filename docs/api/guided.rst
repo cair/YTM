@@ -24,6 +24,7 @@ Configuration
 
    TMConfig
    DeltaLMethod
+   RegressionTMConfig
 
 Activations and losses
 ----------------------

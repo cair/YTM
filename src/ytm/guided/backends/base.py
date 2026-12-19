@@ -9,6 +9,8 @@ from .buffers import GuidedFitBuffers
 
 
 class GuidedDevice(BaseDevice[GuidedFitBuffers, TMConfig, ArrayT]):
+    """Shared backend implementation for loss-guided TM models."""
+
     def _code_sections(self) -> dict[str, str]:
         sections = super()._code_sections()
         here = pathlib.Path(__file__).parent
@@ -22,6 +24,7 @@ class GuidedDevice(BaseDevice[GuidedFitBuffers, TMConfig, ArrayT]):
         return sections
 
     def _generated_sections(self) -> dict[str, str]:
+        """Generate C sources for the configured activation and loss."""
         act_loss = self.config.act_loss
         return {
             "act": act_loss.act_src_generator(),

@@ -68,6 +68,15 @@ class BaseTM(CoreBaseTM):
             Element ``[n, f, v]`` is ``L(sample n with feature f set to feat_mins[f] + v) - L(sample n)``, where ``L``
             is the loss of the model's ``act_loss``. ``V = max(feat_maxs - feat_mins) + 1`` is the largest number of
             values of a feature. Values outside the range of a feature are NaN, and the current value gives 0.
+
+        Raises
+        ------
+        NotImplementedError
+            If the model uses convolution. Loss sensitivity is not implemented
+            for convolutional models.
+
+        AssertionError
+            If ``X`` and ``Y`` have different numbers of samples.
         """
         cfg = self.config
         if cfg._n_patches > 1:

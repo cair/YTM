@@ -41,9 +41,11 @@ class BaseTM(CoreBaseTM):
         return cast(TMConfig, self.dev.config)
 
     def _encode_Y(self, Y: np.ndarray) -> np.ndarray:
+        """Encode targets as float32 class-sum targets in the configured ``T`` range."""
         return np.where(Y == 1, self.config._T_max, self.config._T_min).astype(np.float32)
 
     def _label_sampler(self, encoded_Y: np.ndarray, label_sampling: bool) -> np.ndarray:
+        """Return feedback probabilities: 1 for targets and ``q / (n_classes - 1)`` otherwise."""
         cfg = self.config
         if cfg.n_classes == 1:
             return np.ones_like(encoded_Y, dtype=np.float32)
@@ -107,3 +109,26 @@ class BaseTM(CoreBaseTM):
             v = np.clip(v, self.config._T_min, self.config._T_max)
 
         return v
+
+    def predict_proba(self, X: np.ndarray, force_repack: bool = False) -> np.ndarray:
+        """Convert class sums to probability.
+
+        ``y_prob = (clip(v, T_min, T_max) - T_min) / (T_max - T_min)``.
+
+        .. seealso::
+            `arXiv:2507.04175 <https://arxiv.org/abs/2507.04175>`_
+
+        Parameters
+        ----------
+        X : array-like of int, shape ``(N, *dim)`` or ``(N, prod(dim))``
+            ``N`` input samples.
+
+        force_repack : bool, default=False
+            Force repacking of all the clauses.
+
+        Returns
+        -------
+        ndarray of shape (N, n_classes), float32
+            Prediction probability of each class.
+        """
+        return super().predict_proba(X, force_repack)

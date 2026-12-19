@@ -26,8 +26,8 @@ class RegressionTM(BaseTM):
         Input shape: ``D``, ``(H, W)`` or ``(H, W, C)``.
 
     **opt
-        Other options of :class:`~ytm.guided.config.TMConfig`, and ``device`` and ``block_size`` of
-        :class:`~ytm._core.device_config.DeviceConfig`.
+        Other options of :class:`~ytm.guided.config.RegressionTMConfig`, and
+        ``device`` and ``block_size`` of :class:`~ytm._core.device_config.DeviceConfig`.
     """
 
     @staticmethod
@@ -72,7 +72,7 @@ class RegressionTM(BaseTM):
             Learning rate for this epoch. None uses the config's ``lr``.
 
         lambda_ : float, default=None
-            Feedback strength for this epoch. None uses the config's ``lambda_``.
+            Feedback rate for this epoch. None uses the config's ``lambda_``.
 
         force_recompile : bool, default=False
             Recompile the kernels even if the generated code is unchanged.
@@ -90,7 +90,13 @@ class RegressionTM(BaseTM):
         return self.fit_epoch(cfg.prepare_X(X), Y, clause_drop_p, shuffle, force_recompile, lr=lr, lambda_=lambda_)
 
     def predict_proba(self, X: np.ndarray, force_repack: bool = False) -> np.ndarray:
-        """Not Implemented"""
+        """Prediction probabilities are not available for regression models.
+
+        Raises
+        ------
+        NotImplementedError
+            Always raised because regressors have no prediction probabilities.
+        """
         raise NotImplementedError("Regressors have no prediction probabilities.")
 
     def infer(self, X: np.ndarray, force_repack: bool = False) -> Inference:

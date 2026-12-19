@@ -11,6 +11,7 @@ from .buffers import GuidedFitBuffers
 
 class CPUDevice(GuidedDevice[np.ndarray], CoreCPUDevice[GuidedFitBuffers, TMConfig]):
     def _fit_decide_fb(self, e: int) -> None:
+        """Compute loss and delta-L for the sample, then select clause feedback."""
         buf = self.buf
         buf.t1b_n[0] = 0
         buf.t1a_t2_n[0] = 0
@@ -52,6 +53,7 @@ class CPUDevice(GuidedDevice[np.ndarray], CoreCPUDevice[GuidedFitBuffers, TMConf
         self.lib.update_weights(buf.p_grad, c_float(buf.lr), buf.p_clause_output, buf.p_clause_drop_mask, self.p_clause_weights)
 
     def _infer_batch(self, Xb: np.ndarray, bs: int) -> tuple[np.ndarray, np.ndarray]:
+        """Return normalized votes and activated outputs for the batch."""
         votes = self._votes_batch(Xb, bs)
         y_prob = np.empty_like(votes)
         self.lib.votes_activation_batch(votes.ctypes.data_as(float_p), c_int(bs), y_prob.ctypes.data_as(float_p))

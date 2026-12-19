@@ -6,7 +6,8 @@ import numpy as np
 class Binarizer:
     """Binarize continuous features into thermometer or one-hot encoded bins.
 
-    Transforms features into binary representations suitable for TM input.
+    Transforms features into binarized format. All features share a single set
+    of thresholds, computed globally from every value passed to :meth:`fit`.
 
     Parameters
     ----------
@@ -14,8 +15,9 @@ class Binarizer:
         Number of inner bins (thresholds). Thermometer output has ``bins``
         bits per feature; one-hot has ``bins + 1``.
     edge_bins : bool, default=False
-        If True, add two extra bins covering values below ``min_val`` and
-        above ``max_val``.
+        If True, add lower and upper edge bins for values ``< min_val`` and
+        ``>= max_val``, respectively. :meth:`collapse_bins` maps these edge
+        bins to ``-1`` and ``bins + 1``.
     method : {"uniform", "quantile"}, default="uniform"
         Strategy for computing thresholds. ``"uniform"`` spaces thresholds
         evenly between min and max. ``"quantile"`` places thresholds at
@@ -23,6 +25,16 @@ class Binarizer:
     encoding : {"thermometer", "onehot"}, default="thermometer"
         ``"thermometer"`` sets all bits up to the bin index.
         ``"onehot"`` sets exactly one bit.
+
+    Attributes
+    ----------
+    min_val : float
+        Global minimum used during fitting, including any explicit override.
+    max_val : float
+        Global maximum used during fitting, including any explicit override.
+    thresholds : ndarray of shape (bins + 2,)
+        Array containing ``min_val``, the inner thresholds, and ``max_val``.
+        Available after calling :meth:`fit`.
 
     Examples
     --------
@@ -107,6 +119,8 @@ class Binarizer:
         return out
 
     def _collapse_thermometer(self, X):
+        # Reversed argmax finds the last set bit. For valid thermometer rows,
+        # its position gives the set-bit count. any() keeps empty rows at zero.
         out = X.any(axis=-1) * (X.shape[-1] - np.argmax(X[..., ::-1], axis=-1))
 
         if self.edge_bins:
@@ -156,9 +170,10 @@ class Binarizer:
 
         Returns
         -------
-        ndarray of shape (N, ..., bins) or (N, ..., bins+1)
-            Binarized output. Last dimension size depends on ``encoding`` and
-            ``edge_bins``.
+        ndarray of shape (N, ..., b), dtype=uint32
+            Binarized output.
+            - For thermometer encoding, ``b`` is ``bins``, or ``bins + 2`` with ``edge_bins=True``.
+            - For one-hot encoding, ``b`` is ``bins + 1``, or ``bins + 3`` with ``edge_bins=True``.
         """
         if self.encoding == "thermometer":
             return self._transform_thermometer(X)

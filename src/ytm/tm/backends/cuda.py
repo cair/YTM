@@ -20,11 +20,13 @@ class CUDADevice(CoreCUDADevice[TMFitBuffers, TMConfig]):
 
     def _fit_eval(self, e: int) -> None:
         buf = self.buf
+        # Non-coalesced models sample active classes before evaluating the sample.
         if not self.config.coalesced:
             self.cu.sample_classes(self.config.n_classes, (buf.rng_keys, buf.label_probs, np.int32(e), buf.class_active))
         super()._fit_eval(e)
 
     def _fit_decide_fb(self, e: int) -> None:
+        """Turn the votes into a per class update probability, then pick a feedback type per clause."""
         buf = self.buf
         cfg = self.config
         buf.t1b_n.data.memset_async(0, buf.t1b_n.nbytes)
@@ -66,6 +68,7 @@ class CUDADevice(CoreCUDADevice[TMFitBuffers, TMConfig]):
         )
 
     def _infer_batch(self, Xb: cp.ndarray, bs: int) -> tuple[cp.ndarray, cp.ndarray]:
+        """Return raw class sums and probabilities."""
         votes = self._votes_batch(Xb, bs)
         t_min, t_max = self.config._T_min, self.config._T_max
 

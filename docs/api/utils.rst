@@ -8,6 +8,7 @@ Utils
 
    Binarizer
    Profiler
+   profile.Profile
    Timer
    print_table
    norm_asymmetric

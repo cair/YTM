@@ -9,6 +9,7 @@ _FLT_MAX = float(np.finfo(np.float32).max)
 
 
 def _clamp_f32(x: float) -> float:
+    """Convert to float32, replacing overflowed infinities with finite float32 extremes."""
     v = np.float32(x)
     if np.isinf(v):
         return -_FLT_MAX if v < 0 else _FLT_MAX
@@ -65,6 +66,24 @@ class RegressionConfig(TMConfig):
         assert self.y_range[0] < self.y_range[1], f"`y_range[0]` must be < `y_range[1]`, got {self.y_range}"
 
     def prepare_Y(self, Y: np.ndarray) -> np.ndarray:
+        """Validate regression targets and return them as a column vector.
+
+        Parameters
+        ----------
+        Y : ndarray of shape (N,)
+            Targets, each within ``y_range``.
+
+        Returns
+        -------
+        ndarray of shape (N, 1)
+            Targets reshaped into a column vector.
+
+        Raises
+        ------
+        AssertionError
+            If ``Y`` is not one-dimensional or contains values outside
+            ``y_range``.
+        """
         Y = np.asarray(Y, order="C")
         assert Y.ndim == 1, "Y must be 1D array (samples,)"
         lo, hi = self.y_range

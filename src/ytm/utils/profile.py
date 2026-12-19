@@ -83,7 +83,10 @@ class Profiler:
 
     Samples RAM (and optionally VRAM) at a fixed poll rate while the block
     executes. Call :meth:`get_profile` or :meth:`summary` after the block
-    to inspect results. Requires ``pynvml`` for GPU metrics.
+    to inspect results.
+
+    GPU metrics require the ``nvidia-ml-py`` package and a working NVIDIA
+    driver. Without them, only RAM metrics are collected.
 
     RAM is the process RSS. VRAM is the per-process memory reported by NVML,
     which includes the CUDA context and any memory pool, not only arrays in use.
@@ -91,7 +94,7 @@ class Profiler:
     Parameters
     ----------
     poll_rate : int, default=100
-        Sampling frequency in milliseconds.
+        Sampling interval in milliseconds.
     cuda_id : int, optional
         Index of the CUDA device to monitor. If ``None``, auto-detects the
         device used by the current process.
@@ -159,7 +162,8 @@ class Profiler:
         Raises
         ------
         RuntimeError
-            If called before the context has exited.
+            If called before the context has exited or if no RAM samples
+            were collected.
         """
         cpu = self._cpu_samples
         gpu = self._gpu_samples
@@ -230,7 +234,7 @@ class Profile:
     vram_delta: int | None = None
 
     def summary(self) -> None:
-        """Print elapsed time and peak/mean/delta RAM and VRAM to stdout."""
+        """Print elapsed time and RAM statistics, plus VRAM statistics when available."""
         rows = [
             ("Elapsed time", f"{self.elapsed:.3f} s"),
             ("RAM start", _fmt_bytes(self.ram_start)),

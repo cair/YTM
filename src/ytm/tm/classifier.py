@@ -10,7 +10,11 @@ from .config import T_Config
 class Classifier(BaseTM):
     @property
     def decision_threshold(self) -> float:
-        """Class sum above which ``predict`` outputs 1, for multi-label and binary models. Default 0.0."""
+        """Class-sum threshold used by ``BinaryTM`` and ``MultiOutputTM``.
+
+        ``predict`` outputs 1 when the class sum is strictly greater than this
+        threshold. Default 0.0. Ignored by ``MultiClassTM``.
+        """
         return getattr(self, "_decision_threshold", 0.0)
 
     @decision_threshold.setter
@@ -41,6 +45,12 @@ class Classifier(BaseTM):
 
         clause_drop_p : float, default=0.0
             Probability of dropping each clause for this epoch (Drop Clause).
+
+        label_sampling : bool, default=False
+            If True, randomly downsample overrepresented targets for this epoch.
+            ``MultiClassTM`` retains the minimum class sample count for every
+            class. ``BinaryTM`` and ``MultiOutputTM`` retain equal positive and
+            negative sample counts for each label.
         """
         assert X.shape[0] == Y.shape[0], "X and Y must have the same number of samples."
         encoded_Y = np.asarray(self._encode_Y(self.config.prepare_Y(Y)), dtype=np.float32, order="C")
@@ -293,6 +303,7 @@ class BinaryTM(Classifier):
 
 
 def _balance_column(label_probs, encoded_Y, col, t_max, t_min, rng) -> None:
+    """Randomly downsample positive or negative examples to equal counts in one label column."""
     pos = np.where(encoded_Y[:, col] == t_max)[0]
     neg = np.where(encoded_Y[:, col] == t_min)[0]
     min_count = min(len(pos), len(neg))

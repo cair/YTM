@@ -9,6 +9,7 @@ from .buffers import GuidedFitBuffers
 
 class CUDADevice(GuidedDevice[cp.ndarray], CoreCUDADevice[GuidedFitBuffers, TMConfig]):
     def _fit_decide_fb(self, e: int) -> None:
+        """Compute loss and delta-L for the sample, then select clause feedback."""
         buf = self.buf
         cfg = self.config
         buf.t1b_n.data.memset_async(0, buf.t1b_n.nbytes)
@@ -59,6 +60,7 @@ class CUDADevice(GuidedDevice[cp.ndarray], CoreCUDADevice[GuidedFitBuffers, TMCo
         )
 
     def _infer_batch(self, Xb: cp.ndarray, bs: int) -> tuple[cp.ndarray, cp.ndarray]:
+        """Return normalized votes and activated outputs for the batch."""
         votes = self._votes_batch(Xb, bs)
         y_prob = cp.empty_like(votes)
         self.cu.votes_activation_batch(bs * self._warp_size, (votes, np.int32(bs), y_prob))
@@ -85,6 +87,7 @@ class CUDADevice(GuidedDevice[cp.ndarray], CoreCUDADevice[GuidedFitBuffers, TMCo
         n_warps = max(kernel.max_grid_size for kernel in kernels) * self._block_size // self._warp_size
         workspace = cp.empty(n_warps * 2 * cfg.n_classes, dtype=np.float32)
 
+        # Compute each sample's base loss once and reuse it for every feature value.
         base_loss = cp.empty(bs, dtype=np.float32)
         self.cu.base_losses(bs * self._warp_size, (votes, Yb, np.int32(bs), workspace, base_loss))
 
