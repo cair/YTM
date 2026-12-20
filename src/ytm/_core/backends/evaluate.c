@@ -12,6 +12,8 @@ static inline int eval_trivial(ull clause, const int8_t* restrict has_contra, co
     return -1;
 }
 
+// True when bit packed sample `x` satisfies the clause's included bits `pos` and negated bits `neg`. Features set in
+// `drop` are ignored, NULL drops nothing. Checks four chunks per step and stops at the first miss.
 static inline bool match_bits(const uint64_t* restrict x, const uint64_t* restrict pos, const uint64_t* restrict neg,
                               const uint64_t* restrict drop) {
     int k = 0;
@@ -28,6 +30,7 @@ static inline bool match_bits(const uint64_t* restrict x, const uint64_t* restri
     return true;
 }
 
+// True when the clause matches patch (py, px), with the bit path for all binary features, else the bound path.
 static inline bool match_clause_patch(const FBOUND_T* restrict Xe, const uint64_t* restrict xe_bits, int py, int px,
                                       const FBOUND_T* restrict feat_bounds, const NFEAT_T* restrict feat_ids, int n_feats,
                                       const uint64_t* restrict pos, const uint64_t* restrict neg,
@@ -38,6 +41,7 @@ static inline bool match_clause_patch(const FBOUND_T* restrict Xe, const uint64_
     return match_patch(Xe, py, px, feat_ids, feat_bounds, n_feats, lit_drop_mask, literal_offsets);
 }
 
+// True when the clause matches any patch within its position bounds `pos`.
 static inline bool match_window(const FBOUND_T* restrict Xe, const uint64_t* restrict xe_bits, const PBOUND_T* restrict pos,
                                 const FBOUND_T* restrict feat_bounds, const NFEAT_T* restrict feat_ids, int n_feats,
                                 const uint64_t* restrict pos_bits, const uint64_t* restrict neg_bits) {
@@ -97,7 +101,7 @@ void eval_patchwise(const FBOUND_T* restrict X, const uint64_t* restrict x_bits,
             int py = patch / N_PATCHES_X;
             int px = patch % N_PATCHES_X;
 
-            // If position bounds contradict, then it cant match any position.
+            // Outside the clause's position bounds, no match.
             if (N_PATCHES > 1 && (py < pos[0] || py > pos[1] || px < pos[2] || px > pos[3])) {
                 output[patch] = 0;
                 continue;
@@ -162,6 +166,7 @@ void eval_infer(const FBOUND_T* restrict X, const uint64_t* restrict x_bits, con
     }
 }
 
+// Bit pack every patch of one sample: bit `fid` of a patch is set when its feature `fid` is nonzero.
 static inline void bit_pack_sample(const FBOUND_T* restrict Xe, uint64_t* restrict xe_bits) {
     for (int py = 0; py < N_PATCHES_Y; py++) {
         for (int px = 0; px < N_PATCHES_X; px++) {
@@ -179,6 +184,7 @@ static inline void bit_pack_sample(const FBOUND_T* restrict Xe, uint64_t* restri
     }
 }
 
+// Bit pack N samples into x_bits, (N, N_PATCHES, N_BIN_FEAT_CHUNKS). All binary features only.
 void bit_pack_X(const FBOUND_T* restrict X, const int N, uint64_t* restrict x_bits) {
 #pragma omp parallel for schedule(static) if (N > 1) num_threads(ytm_n_threads)
     for (int e = 0; e < N; e++)
@@ -186,10 +192,13 @@ void bit_pack_X(const FBOUND_T* restrict X, const int N, uint64_t* restrict x_bi
 }
 
 /*
- * Clause outputs of the current sample during fit. Use reservior sampling to select one matching patch.
+ * Clause outputs of the current sample during fit. Use reservoir sampling to select one matching patch.
+ *
+ * Dropped clauses, and clauses of inactive classes when not coalesced, output 0. With patches, an empty clause fires
+ * on a random patch.
  *
  * Arguments:
- *   seed                    RNG key of the current sample
+ *   rng_keys                RNG key of each sample, entry `e` is used
  *   X                       features of the batch
  *   e                       index of the current sample
  *   clause_drop_mask        1 for clauses dropped this epoch
@@ -312,6 +321,23 @@ void vote_sum(const int8_t* restrict clause_outputs, const float* restrict claus
     }
 }
 
+/*
+ * Mismatch count of every clause on N samples, for vote and loss sensitivity. Single patch only.
+ *
+ * Arguments:
+ *   X                         features of the batch
+ *   x_bits                    (N, N_BIN_FEAT_CHUNKS) bit packed X, all binary features only
+ *   N                         number of samples in the batch
+ *   limit                     stop counting at this many mismatches
+ *   clause_feat_bounds        per clause [lo, hi] of each bounded feature
+ *   clause_feat_ids           per clause ids of its bounded features
+ *   clause_n_feats            number of bounded features per clause
+ *   clause_pos_bits           per clause included feature bits, all binary features only
+ *   clause_neg_bits           per clause included negated feature bits, all binary features only
+ *   has_contra                1 for clauses with a contradiction, which get `limit`
+ *   n_misses_per_clause       output, (N, TOTAL_CLAUSES) mismatch counts, capped at limit
+ *   first_miss_id_per_clause  output, (N, TOTAL_CLAUSES) first mismatching feature, or -1
+ */
 void clause_mismatches(const FBOUND_T* restrict X, const uint64_t* restrict x_bits, const int N, const int limit,
                        const FBOUND_T* restrict clause_feat_bounds, const NFEAT_T* restrict clause_feat_ids,
                        const NFEAT_T* restrict clause_n_feats, const uint64_t* restrict clause_pos_bits,

@@ -3,6 +3,8 @@
 #include "cuda.h"
 #endif
 
+// Add one clause's contribution, scaled by `wm`, to the features of patch (py, px) in `out`, with atomic adds. See
+// add_clause_feats() in interpret.c for the formula.
 __device__ inline void add_clause_feats(float* __restrict__ out, int py, int px, float wm, const FBOUND_T* __restrict__ cfb,
                                         const NFEAT_T* __restrict__ cfids, int n_feats,
                                         const uint64_t* __restrict__ pos_bits, const uint64_t* __restrict__ neg_bits,
@@ -23,6 +25,7 @@ __device__ inline void add_clause_feats(float* __restrict__ out, int py, int px,
     }
 }
 
+// WIC, one thread per (clause, patch). Arguments and result as wic() in interpret.c.
 extern "C" __global__ void wic(int class_id, int polarity, const float* __restrict__ clause_weights,
                                const FBOUND_T* __restrict__ clause_feat_bounds,
                                const NFEAT_T* __restrict__ clause_feat_ids, const NFEAT_T* __restrict__ clause_n_feats,
@@ -68,6 +71,13 @@ extern "C" __global__ void wic(int class_id, int polarity, const float* __restri
     }
 }
 
+/*
+ * WAC of N samples, one thread per (sample, clause, patch). As wac_sample() in interpret.c, for the whole batch:
+ *
+ *   target_classes  (N,) class whose weights are used, per sample
+ *   N               number of samples
+ *   output          output, (N, HEIGHT, WIDTH, DEPTH), added to
+ */
 extern "C" __global__ void wac(const int* __restrict__ target_classes, int polarity, int N,
                                const float* __restrict__ clause_weights,
                                const FBOUND_T* __restrict__ clause_feat_bounds,

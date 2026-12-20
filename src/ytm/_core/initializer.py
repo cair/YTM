@@ -20,7 +20,25 @@ class TAInit(abc.ABC):
     """
 
     @abc.abstractmethod
-    def __call__(self, rng: np.random.Generator, cfg: "BaseTMConfig", weights: np.ndarray | None = None) -> np.ndarray: ...
+    def __call__(self, rng: np.random.Generator, cfg: "BaseTMConfig", weights: np.ndarray | None = None) -> np.ndarray:
+        """Initial TA states.
+
+        Parameters
+        ----------
+        rng : numpy.random.Generator
+            The model's RNG. Use it for all randomness so a seeded model is reproducible.
+
+        cfg : BaseTMConfig
+            Config of the model being built.
+
+        weights : ndarray of shape (n_clauses, n_classes), optional
+            Initial clause weights, e.g. to seed a clause from a sample of the class it votes for.
+
+        Returns
+        -------
+        ndarray of int, shape (total_clauses, n_literals)
+            TA states in ``[0, n_states)``.
+        """
 
     def __repr__(self) -> str:
         return init_repr(self)
@@ -78,12 +96,14 @@ class SampleTAInit(TAInit):
         Samples to copy from, in the same format as ``fit`` takes.
 
     Y : array-like, default=None
-        Labels for ``X``, in the same format as ``fit`` takes. Without ``Y``, samples are picked
-        at random. With ``Y``, a clause with positive weight for a class copies a sample of that
-        class, and a clause with negative weight copies a sample not of that class.
+        Labels for ``X``, in the same format as ``fit`` takes, with as many rows as ``X``.
+        - ``Y = None``, samples are picked at random.
+        - ``Y != None``, a clause with positive polarity for the class copies a sample of that class,
+        while a clause with negative polarity copies a sample not of the class. When no sample fits,
+        the clause copies a random sample.
 
     margin : int, default=0
-        Spread of the initial states. Included literals start uniformly in
+        Spread of the initial states, at least 0. Included literals start uniformly in
         ``[include_state, include_state + margin]``, excluded ones in
         ``[include_state - 1 - margin, include_state - 1]``.
 
@@ -92,6 +112,11 @@ class SampleTAInit(TAInit):
 
     include_position : bool, default=False
         Also include the position literals of the copied patch.
+
+    Raises
+    ------
+    AssertionError
+        If ``Y`` and ``X`` differ in length, ``margin < 0``, or ``p`` is outside ``[0, 1)``.
     """
 
     def __init__(
@@ -119,6 +144,7 @@ class SampleTAInit(TAInit):
         return np.arange(cfg._total_clauses) // cfg._n_clauses
 
     def _pick_sample(self, rng: np.random.Generator, Y: np.ndarray | None, cls: np.ndarray, pos: np.ndarray) -> np.ndarray:
+        """Sample index per clause: of class ``cls`` when ``pos``, not of it otherwise, any sample if none fits."""
         N = len(self.X)
         if Y is None:
             return rng.integers(0, N, size=len(cls))
@@ -133,6 +159,7 @@ class SampleTAInit(TAInit):
         return idx
 
     def _pick_patch(self, rng: np.random.Generator, cfg, X: np.ndarray, idx: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Flattened patch per clause, from a random position with convolution, and its (y, x) patch index."""
         n = len(idx)
         if cfg._patch_is_image:
             zeros = np.zeros(n, dtype=np.intp)
@@ -145,6 +172,7 @@ class SampleTAInit(TAInit):
         return patches.reshape(n, -1), py, px
 
     def _make_clauses(self, rng: np.random.Generator, cfg, patches: np.ndarray, py: np.ndarray, px: np.ndarray) -> np.ndarray:
+        """Boolean include mask per clause: the literals true for its patch, each left out with probability ``p``."""
         n, half = len(patches), cfg._n_literals // 2
         clauses = np.zeros((n, cfg._n_literals), dtype=bool)
 
@@ -171,6 +199,7 @@ class SampleTAInit(TAInit):
         return clauses
 
     def _to_states(self, rng: np.random.Generator, cfg, clauses: np.ndarray) -> np.ndarray:
+        """TA states from the include mask, spread by ``margin`` on each side of the include boundary."""
         inc, m = cfg._include_state, self.margin
         lo = np.where(clauses, inc, max(0, inc - 1 - m))
         hi = np.where(clauses, min(cfg.n_states, inc + m + 1), inc)

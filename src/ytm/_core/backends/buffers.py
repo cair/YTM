@@ -122,10 +122,10 @@ class FitBuffers(AutoPtrs):
     chunk_start: int = field(init=False, default=0)
     chunk_end: int = field(init=False, default=0)
 
-    X: Any = field(init=False, default=None)  # (n_samples, *dim) the epoch's inputs, cast for the kernels
-    Y: Any = field(init=False, default=None)  # (n_samples, n_classes) targets
+    X: Any = field(init=False, default=None)  # (chunk, *dim) inputs of the loaded chunk, cast for the kernels
+    Y: Any = field(init=False, default=None)  # (chunk, n_classes) targets of the loaded chunk
     clause_drop_mask: Any = field(init=False, default=None)  # (total_clauses,) one mask for the whole epoch, per Drop Clause
-    rng_keys: Any = field(init=False, default=None)  # (n_samples,) rng key of each sample
+    rng_keys: Any = field(init=False, default=None)  # (chunk,) rng key of each sample in the loaded chunk
     x_bits: Any = field(init=False)  # (n_patches, n_bin_feat_chunks) bit packed current sample, all binary features only
     class_active: Any = field(init=False)  # (n_classes,) uint8, 1 when the class gets feedback on the current sample
     clause_output: Any = field(init=False)  # (total_clauses,) 1 when the clause fired on this sample
@@ -192,6 +192,7 @@ class FitBuffers(AutoPtrs):
         self.chunk_start, self.chunk_end = start, end
 
     def per_sample_bytes(self) -> int:
+        """Bytes of one sample's per-sample fields, used to size the chunks."""
         return sum(self.epoch_fields[name][0].nbytes for name in self.per_sample_fields)
 
 
@@ -202,17 +203,17 @@ class PackedClauses(AutoPtrs):
     Attributes
     ----------
     clause_feat_ids : array of shape (total_clauses, n_raw_patch_feats)
-        Features each clause constrains. Only the first ``clause_n_feats`` entries are used.
-        Shape (1,) on CPU with all binary features.
+        Features each clause constrains, in increasing order. Only the first ``clause_n_feats`` entries are
+        used. Shape (1,) with all binary features.
 
     clause_feat_bounds : array of shape (total_clauses, n_raw_patch_feats, 2)
         Closed range ``[lower, upper]`` allowed for each of those features, parallel to
         ``clause_feat_ids``.
-        Shape (1,) on CPU with all binary features.
+        Shape (1,) with all binary features.
 
     clause_n_feats : array of shape (total_clauses,)
         Number of used entries in the two arrays above.
-        Shape (1,) on CPU with all binary features.
+        Shape (1,) with all binary features.
 
     clause_position_bounds : array of shape (total_clauses, 4)
         Closed patch range ``[min_y, max_y, min_x, max_x]`` the clause can match. Shape (1, 1)
@@ -228,11 +229,11 @@ class PackedClauses(AutoPtrs):
         0 when the clause changed since it was last packed and needs repacking.
 
     clause_pos_bits : array of shape (total_clauses, n_bin_feat_chunks)
-        CPU with all binary features only: bit ``fid`` set when the clause includes feature ``fid``. Shape (1,) otherwise.
+        All binary features only: bit ``fid`` set when the clause includes feature ``fid``. Shape (1,) otherwise.
 
     clause_neg_bits : array of shape (total_clauses, n_bin_feat_chunks)
-        CPU with all binary features only: bit ``fid`` set when the clause includes the negation of feature ``fid``. Shape (1,)
-        otherwise.
+        All binary features only: bit ``fid`` set when the clause includes the negation of feature ``fid``.
+        Shape (1,) otherwise.
     """
 
     make_ptrs: bool = field(default=True, kw_only=True)

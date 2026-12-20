@@ -12,12 +12,15 @@ typedef unsigned long long ull;
 #define RESTRICT restrict
 #define LANE_COUNT 1
 
+// Set bit count, and 1-based index of the lowest set bit (0 when none).
 INLINE_FN int popc64(uint64_t v) { return __builtin_popcountll(v); }
 INLINE_FN int ffs64(uint64_t v) { return __builtin_ffsll((long long)v); }
 
+// Lane reductions, a single lane on CPU so both are the identity.
 INLINE_FN float lane_sum(float v) { return v; }
 INLINE_FN float lane_max(float v) { return v; }
 
+// CUDA vector types, so the shared code compiles for both backends.
 typedef struct {
     float x, y;
 } float2;
@@ -36,6 +39,7 @@ INLINE_FN int2 make_int2(int x, int y) {
     return r;
 }
 
+// OpenMP thread count of the kernels, set from python, at least 1.
 static int ytm_n_threads = 1;
 void set_num_threads(int n) { ytm_n_threads = n < 1 ? 1 : n; }
 
@@ -54,6 +58,7 @@ INLINE_FN float lane_last(float v) { return v; }
 INLINE_FN int lane_id(void) { return 0; }
 INLINE_FN void lane_sync(void) {}
 
+// Append `id` to a list with length counter `n`, safe across threads. Returns the slot it took.
 INLINE_FN uint list_push(uint* RESTRICT n, uint* RESTRICT ids, ull id) {
     uint i;
 #pragma omp atomic capture

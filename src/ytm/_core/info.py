@@ -8,6 +8,8 @@ if TYPE_CHECKING:
 
 
 class Symbols(NamedTuple):
+    """Symbols for clause text: and, not, less or equal, greater or equal, contradiction."""
+
     and_: str
     not_: str
     le: str
@@ -27,14 +29,15 @@ class ClauseInfo:
 
     Attributes
     ----------
-    feature_bounds : ndarray of shape (n_clause_banks, n_clauses, n_raw_patch_feats * 2)
-        Closed ``[lower, upper]`` feature inclusion bounds per clause.
+    feature_bounds : ndarray of shape (n_clause_banks, n_clauses, n_raw_patch_feats * 2), int32
+        Closed ``[lower, upper]`` feature inclusion bounds per clause, interleaved per feature, in the
+        input's units (``feat_mins`` added back). ``lower > upper`` marks a contradiction on that feature.
     position_bounds : ndarray of shape (n_clause_banks, n_clauses, 4) or None
         Closed ``[min_row, max_row, min_col, max_col]`` patch position bounds per clause.
         ``None`` when the input has a single patch.
     has_contra : ndarray of shape (n_clause_banks, n_clauses), dtype int8
         ``1`` when the clause is unsatisfiable (contains a contradiction).
-    clause_len : ndarray of shape (n_clause_banks, n_clauses), dtype int
+    clause_len : ndarray of shape (n_clause_banks, n_clauses), unsigned int
         Number of included literals per clause. ``0`` means the clause is
         empty and thus a tautology.
     clause_weights : ndarray of shape (n_clauses, n_classes)
@@ -128,7 +131,11 @@ class ClauseInfo:
     ) -> None:
         """Print clause banks as tables.
 
-        Used ``rich`` if available, or fallback to simple text output.
+        Uses ``rich`` if available, or falls back to plain text output.
+
+        Each table has a positive and a negative section, split by the sign of the clause weight. When
+        coalesced, the first ``wK`` key in ``sort`` picks the class ``K`` whose weight splits the sections,
+        default class 0.
 
         Parameters
         ----------
@@ -149,6 +156,14 @@ class ClauseInfo:
             Use ascii ``& ~ <= >= !`` instead of unicode ``∧ ¬ ≤ ≥ ⊥``.
         force_no_rich : bool, default=False
             Plain text table even when ``rich`` is installed.
+
+        Raises
+        ------
+        ValueError
+            If ``sort`` has an unknown key.
+
+        AssertionError
+            If ``top_k`` is less than 1.
 
         Examples
         --------
@@ -301,6 +316,7 @@ class ClauseInfo:
 
 
 def _bound_str(name: str, lo: int, hi: int, fmin: int, fmax: int, sym: Symbols, binary: bool) -> str:
+    """Text of one feature's bounds, ``""`` when unconstrained."""
     if (lo, hi) == (fmin, fmax):
         return ""
     if binary:  # lo > hi means both x and not x are included
@@ -317,6 +333,7 @@ def _bound_str(name: str, lo: int, hi: int, fmin: int, fmax: int, sym: Symbols, 
 
 
 def _weight_str(w: float) -> str:
+    """Signed weight, no decimals for whole numbers, else three."""
     return f"{w:+.0f}" if float(w).is_integer() else f"{w:+.3f}"
 
 
@@ -348,6 +365,7 @@ def _render_rich(title: str, header: list[str], justify: list[Justify], sections
 
 
 def _render_plain(title: str, header: list[str], justify: list[Justify], sections: list[list[list]], footers: list[str | None]) -> None:
+    """Plain text version of :func:`_render_rich`."""
     # (text, is_contra) segments are joined, contradictions are already visible in the text itself
     sections = [[[v if isinstance(v, str) else "".join(text for text, _ in v) for v in r] for r in rows] for rows in sections]
     widths = [max(len(h), *(len(r[i]) for rows in sections for r in rows)) for i, h in enumerate(header)]

@@ -4,6 +4,13 @@
 
 #include <math.h>
 
+/*
+ * Add one clause's contribution, scaled by `wm`, to the features of patch (py, px) in `out`.
+ *
+ * A thermometer feature with clause range [lo, hi] adds (lo + hi - therm_bits) * wm: positive when the range sits in
+ * the upper part of the feature's values, negative in the lower part, 0 when centred. A binary feature adds +wm for
+ * an included feature and -wm for an included negation.
+ */
 static inline void add_clause_feats(float* restrict out, int py, int px, float wm, const FBOUND_T* restrict cfb,
                                     const NFEAT_T* restrict cfids, int n_feats, const uint64_t* restrict pos_bits,
                                     const uint64_t* restrict neg_bits, const FBOUND_T* restrict therm_bits) {
@@ -23,6 +30,27 @@ static inline void add_clause_feats(float* restrict out, int py, int px, float w
     }
 }
 
+/*
+ * WIC: weighted sum of the clauses of `class_id` with the sign `polarity`, over every patch each clause allows.
+ * Each clause adds add_clause_feats() with wm = |w|. With patches, wm is also scaled by the normalized patch weight,
+ * and patches with one at or below pw_th are skipped. Contradictory clauses are skipped.
+ *
+ * Arguments:
+ *   class_id                class whose weights are used
+ *   polarity                +1 for clauses with positive weight, -1 for negative
+ *   clause_weights          clause weights per class
+ *   clause_feat_bounds      per clause [lo, hi] of each bounded feature
+ *   clause_feat_ids         per clause ids of its bounded features
+ *   clause_n_feats          number of bounded features per clause
+ *   clause_pos_bits         per clause included feature bits, all binary features only
+ *   clause_neg_bits         per clause included negated feature bits, all binary features only
+ *   clause_position_bounds  per clause [y_lo, y_hi, x_lo, x_hi] of allowed patches
+ *   has_contra              1 for clauses with a contradiction
+ *   patch_weights_norm      (TOTAL_CLAUSES, N_PATCHES) patch weights scaled to [0, 1] per clause
+ *   therm_bits              thermometer bits of each feature
+ *   pw_th                   patch weight threshold
+ *   output                  output, (HEIGHT, WIDTH, DEPTH), added to
+ */
 void wic(int class_id, int polarity, const float* restrict clause_weights, const FBOUND_T* restrict clause_feat_bounds,
          const NFEAT_T* restrict clause_feat_ids, const NFEAT_T* restrict clause_n_feats,
          const uint64_t* restrict clause_pos_bits, const uint64_t* restrict clause_neg_bits,
@@ -67,6 +95,14 @@ void wic(int class_id, int polarity, const float* restrict clause_weights, const
     }
 }
 
+/*
+ * WAC of sample `e`: like wic(), but only over the patches where each clause fires, with wm = |w|.
+ *
+ * Arguments as wic(), plus:
+ *   patch_output  (N, TOTAL_CLAUSES, N_PATCHES) clause outputs per patch
+ *   e             index of the sample
+ *   output        output, (N, HEIGHT, WIDTH, DEPTH), row `e` added to
+ */
 void wac_sample(int class_id, int polarity, const int8_t* restrict patch_output, const int e, const float* restrict clause_weights,
                 const FBOUND_T* restrict clause_feat_bounds, const NFEAT_T* restrict clause_feat_ids, const NFEAT_T* restrict clause_n_feats,
                 const uint64_t* restrict clause_pos_bits, const uint64_t* restrict clause_neg_bits, const int8_t* restrict has_contra, const FBOUND_T* restrict therm_bits,

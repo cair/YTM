@@ -13,6 +13,8 @@ __device__ inline int eval_trivial(ull clause, const int8_t* __restrict__ has_co
     return -1;
 }
 
+// True when bit packed sample `x` satisfies the clause's included bits `pos` and negated bits `neg`. Features set in
+// `drop` are ignored, NULL drops nothing. One thread.
 __device__ inline bool match_bits(const uint64_t* __restrict__ x, const uint64_t* __restrict__ pos,
                                   const uint64_t* __restrict__ neg, const uint64_t* __restrict__ drop) {
     for (int k = 0; k < N_BIN_FEAT_CHUNKS; k++)
@@ -21,6 +23,7 @@ __device__ inline bool match_bits(const uint64_t* __restrict__ x, const uint64_t
     return true;
 }
 
+// match_bits() with the chunks split across the lanes. All lanes must call it together, all get the result.
 __device__ inline bool match_bits_warp(const warp_t& warp, const uint64_t* __restrict__ x, const uint64_t* __restrict__ pos,
                                        const uint64_t* __restrict__ neg, const uint64_t* __restrict__ drop) {
     const int lane = (int)warp.thread_rank();
@@ -35,8 +38,8 @@ __device__ inline bool match_bits_warp(const warp_t& warp, const uint64_t* __res
     return true;
 }
 
-// Warp parallel feature matching. Called by every warp, returns true if all the features checked by the warp matches,
-// else false.
+// Warp parallel feature matching of a single patch, one bounded feature per lane. All lanes must call it together,
+// all get the result: true when every feature is within its bounds. Dropped features are skipped.
 __device__ inline bool match_features_warp(const warp_t& warp, const FBOUND_T* __restrict__ Xe,
                                            const FBOUND_T* __restrict__ feat_bounds,
                                            const NFEAT_T* __restrict__ feat_ids, int n_feats,
@@ -58,7 +61,9 @@ __device__ inline bool match_features_warp(const warp_t& warp, const FBOUND_T* _
     return true;
 }
 
-// Warp parallel patch matching. Returns 32 bits (warp ballot), where each bit is 1 if the patch mached.
+// Warp parallel patch matching, one patch per lane, for window patches [base, base + WARP_SIZE) of the clause's
+// position bounds `pos`, in row order. Returns the warp ballot: bit i is 1 when patch base + i matched. All lanes must
+// call it together.
 __device__ inline uint match_patches_warp(const warp_t& warp, const FBOUND_T* __restrict__ Xe,
                                           const uint64_t* __restrict__ xe_bits, const PBOUND_T* __restrict__ pos,
                                           const FBOUND_T* __restrict__ feat_bounds, const NFEAT_T* __restrict__ feat_ids,
@@ -82,6 +87,8 @@ __device__ inline uint match_patches_warp(const warp_t& warp, const FBOUND_T* __
     return warp.ballot(match);
 }
 
+// Bit pack N samples into x_bits, (N, N_PATCHES, N_BIN_FEAT_CHUNKS). One warp per 64 bit chunk, two ballots of 32
+// features each. All binary features only.
 extern "C" __global__ void bit_pack_X(const FBOUND_T* __restrict__ X, const int N, uint64_t* __restrict__ x_bits) {
     auto [warp, lane, warp_id, total_warps] = warp_grid();
 
@@ -109,11 +116,14 @@ extern "C" __global__ void bit_pack_X(const FBOUND_T* __restrict__ X, const int 
  *
  * Arguments:
  *   X                       features of the batch
+ *   x_bits                  (N, N_PATCHES, N_BIN_FEAT_CHUNKS) bit packed X, all binary features only
  *   N                       number of samples in the batch
  *   clause_position_bounds  per clause [y_lo, y_hi, x_lo, x_hi] of allowed patches
  *   clause_feat_bounds      per clause [lo, hi] of each bounded feature
  *   clause_feat_ids         per clause ids of its bounded features
  *   clause_n_feats          number of bounded features per clause
+ *   clause_pos_bits         per clause included feature bits, all binary features only
+ *   clause_neg_bits         per clause included negated feature bits, all binary features only
  *   has_contra              1 for clauses with a contradiction
  *   clause_len              number of included literals per clause
  *   patch_output            output, (N, TOTAL_CLAUSES, N_PATCHES) clause outputs per patch
@@ -145,7 +155,7 @@ eval_patchwise(const FBOUND_T* __restrict__ X, const uint64_t* __restrict__ x_bi
 
         if (N_PATCHES > 1) {
             const PBOUND_T* pos = &clause_position_bounds[pos_bounds_offset(clause, 0)];
-            // If position bounds contradict, then it cant match any position.
+            // Outside the clause's position bounds, no match.
             if (py < pos[0] || py > pos[1] || px < pos[2] || px > pos[3]) {
                 *output = 0;
                 continue;
@@ -167,15 +177,19 @@ eval_patchwise(const FBOUND_T* __restrict__ X, const uint64_t* __restrict__ x_bi
 }
 
 /*
- * Clause outputs of N samples at inference, one warp per (sample, clause).
+ * Clause outputs of N samples at inference, one warp per (sample, clause). With patches, the lanes check 32 patches
+ * per step and stop at the first step with a match.
  *
  * Arguments:
  *   X                       features of the batch
+ *   x_bits                  (N, N_PATCHES, N_BIN_FEAT_CHUNKS) bit packed X, all binary features only
  *   N                       number of samples in the batch
  *   clause_position_bounds  per clause [y_lo, y_hi, x_lo, x_hi] of allowed patches
  *   clause_feat_bounds      per clause [lo, hi] of each bounded feature
  *   clause_feat_ids         per clause ids of its bounded features
  *   clause_n_feats          number of bounded features per clause
+ *   clause_pos_bits         per clause included feature bits, all binary features only
+ *   clause_neg_bits         per clause included negated feature bits, all binary features only
  *   has_contra              1 for clauses with a contradiction
  *   clause_len              number of included literals per clause
  *   clause_outputs          output, (N, TOTAL_CLAUSES) clause outputs
@@ -230,21 +244,29 @@ extern "C" __global__ void eval_infer(const FBOUND_T* __restrict__ X, const uint
 }
 
 /*
- * Clause outputs of the current sample during fit, one warp per clause. Use reservior sampling to select one matching
- * patch.
+ * Clause outputs of the current sample during fit, one warp per clause. Use reservoir sampling to select one matching
+ * patch: each step of 32 patches replaces the pick with probability n_matches / count, then lane 0 picks one of the
+ * step's matches uniformly.
+ *
+ * Dropped clauses, and clauses of inactive classes when not coalesced, output 0. With patches, an empty clause fires
+ * on a random patch.
  *
  * Arguments:
- *   seed                    RNG key of the current sample
+ *   rng_keys                RNG key of each sample, entry `e` is used
  *   X                       features of the batch
  *   e                       index of the current sample
  *   clause_drop_mask        1 for clauses dropped this epoch
  *   class_active            1 for classes that get feedback on this sample
  *   lit_drop_mask           1 for literals that get no feedback
+ *   feat_drop_bits          bit set for skipped features, all binary features only
  *   literal_offsets         first literal of each patch feature
+ *   x_bits                  (N_PATCHES, N_BIN_FEAT_CHUNKS) bit packed current sample, all binary features only
  *   clause_position_bounds  per clause [y_lo, y_hi, x_lo, x_hi] of allowed patches
  *   clause_feat_bounds      per clause [lo, hi] of each bounded feature
  *   clause_feat_ids         per clause ids of its bounded features
  *   clause_n_feats          number of bounded features per clause
+ *   clause_pos_bits         per clause included feature bits, all binary features only
+ *   clause_neg_bits         per clause included negated feature bits, all binary features only
  *   has_contra              1 for clauses with a contradiction
  *   clause_len              number of included literals per clause
  *   clause_output           output, clause outputs
@@ -390,6 +412,24 @@ extern "C" __global__ void vote_combine_chunks(const float* __restrict__ chunk_s
     }
 }
 
+/*
+ * Mismatch count of every clause on N samples, for vote and loss sensitivity. One thread per (sample, clause).
+ * Single patch only.
+ *
+ * Arguments:
+ *   X                         features of the batch
+ *   x_bits                    (N, N_BIN_FEAT_CHUNKS) bit packed X, all binary features only
+ *   N                         number of samples in the batch
+ *   limit                     stop counting at this many mismatches
+ *   clause_feat_bounds        per clause [lo, hi] of each bounded feature
+ *   clause_feat_ids           per clause ids of its bounded features
+ *   clause_n_feats            number of bounded features per clause
+ *   clause_pos_bits           per clause included feature bits, all binary features only
+ *   clause_neg_bits           per clause included negated feature bits, all binary features only
+ *   has_contra                1 for clauses with a contradiction, which get `limit`
+ *   n_misses_per_clause       output, (N, TOTAL_CLAUSES) mismatch counts, capped at limit
+ *   first_miss_id_per_clause  output, (N, TOTAL_CLAUSES) first mismatching feature, or -1
+ */
 extern "C" __global__ void clause_mismatches(const FBOUND_T* __restrict__ X, const uint64_t* __restrict__ x_bits,
                                              const int N, const int limit,
                                              const FBOUND_T* __restrict__ clause_feat_bounds,

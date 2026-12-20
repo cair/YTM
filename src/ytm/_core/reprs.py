@@ -10,6 +10,7 @@ _ARRAY_MAX = 8
 
 
 def _value(v) -> str:
+    """``repr(v)``, or shape and dtype for large arrays."""
     if isinstance(v, np.ndarray) and v.size > _ARRAY_MAX:
         return f"<ndarray shape={v.shape} dtype={v.dtype}>"
     return repr(v)

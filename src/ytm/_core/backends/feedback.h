@@ -51,7 +51,8 @@ INLINE_FN void append_fb_lists(ull clause, int n1a, int n1b, int n2, uint* RESTR
     }
 }
 
-// Increment the TA state `ta` by `n`, saturating at `cap`. Returns true when a literal crosses the include line.
+// Increment the TA state of literal `li` by `n`, saturating at `cap`. Dropped literals stay unchanged. Returns true
+// when the literal crosses the include line.
 INLINE_FN bool safe_lit_inc(TA_STATE_T* RESTRICT ta_states, const uint8_t* RESTRICT lit_drop_mask, int li, int n,
                             int cap) {
     if (n == 0)
@@ -63,7 +64,8 @@ INLINE_FN bool safe_lit_inc(TA_STATE_T* RESTRICT ta_states, const uint8_t* RESTR
     return is_included(old) != is_included(ta_states[li]);
 }
 
-// Decrement the TA state `ta` by `n`, saturating at 0. Returns true when a literal crosses the include line.
+// Decrement the TA state of literal `li` by `n`, saturating at 0. Dropped literals stay unchanged. Returns true when
+// the literal crosses the include line.
 INLINE_FN bool safe_lit_dec(TA_STATE_T* RESTRICT ta_states, const uint8_t* RESTRICT lit_drop_mask, int li, int n) {
     TA_STATE_T old = ta_states[li];
     int v = (int)old - n;
@@ -72,7 +74,8 @@ INLINE_FN bool safe_lit_dec(TA_STATE_T* RESTRICT ta_states, const uint8_t* RESTR
     return is_included(old) != is_included(ta_states[li]);
 }
 
-// Increment literals in [start, end). Returns true if a literal crosses the include line.
+// Increment literals in [start, end) by `n`. `offset` is added to each index, N_LITERALS / 2 for the negations.
+// Returns true if a literal crosses the include line.
 INLINE_FN bool inc_range(int start, int end, int offset, int n, int cap, TA_STATE_T* RESTRICT ta_states,
                          const uint8_t* RESTRICT lit_drop_mask) {
     bool crossed = false;
@@ -81,7 +84,8 @@ INLINE_FN bool inc_range(int start, int end, int offset, int n, int cap, TA_STAT
     return crossed;
 }
 
-// Decrement literals in range [start, end), each with prob dec.p_any using geometric sampling
+// Decrement literals in range [start, end), each with prob dec.p_any, by binom_at_least_one(dec). Geometric gaps
+// skip to the next hit. With several lanes, each lane draws a gap and the prefix sum gives each lane its hit.
 INLINE_FN bool dec_range_geom(ull rng_key, uint* RESTRICT rng_counter, binom_t dec, int start, int end, int offset,
                               int n_lanes, TA_STATE_T* RESTRICT ta_states, const uint8_t* RESTRICT lit_drop_mask) {
     bool crossed = false;
@@ -97,7 +101,7 @@ INLINE_FN bool dec_range_geom(ull rng_key, uint* RESTRICT rng_counter, binom_t d
     return crossed;
 }
 
-// Dense decrement literals in range [start, end), each with prob dec.p_any
+// Decrement every literal in range [start, end) by binomial(dec), the lanes splitting the range.
 INLINE_FN bool dec_range_dense(ull rng_key, uint* RESTRICT rng_counter, binom_t dec, int start, int end, int offset,
                                int n_lanes, TA_STATE_T* RESTRICT ta_states, const uint8_t* RESTRICT lit_drop_mask) {
     const int lane = n_lanes > 1 ? lane_id() : 0;
@@ -109,7 +113,7 @@ INLINE_FN bool dec_range_dense(ull rng_key, uint* RESTRICT rng_counter, binom_t 
 }
 
 /*
- * Decrement literals in [start, end). Switches between geometric samling and dense, depending on the probavility of
+ * Decrement literals in [start, end). Switches between geometric sampling and dense, depending on the probability of
  * decrement. Returns true if a literal crosses the include line.
  */
 INLINE_FN bool dec_range(ull rng_key, uint* RESTRICT rng_counter, binom_t dec, int start, int end, int offset,
@@ -121,6 +125,11 @@ INLINE_FN bool dec_range(ull rng_key, uint* RESTRICT rng_counter, binom_t dec, i
     return dec_range_geom(rng_key, rng_counter, dec, start, end, offset, n_lanes, ta_states, lit_drop_mask);
 }
 
+/*
+ * Increment literals in [start, end) by `n` minus binomial(fails) failed steps. Literals without a failure get the
+ * full `n`; like dec_range, failures are drawn densely or by geometric skips. Returns true if a literal crosses the
+ * include line.
+ */
 INLINE_FN bool inc_range_fails(ull rng_key, uint* RESTRICT rng_counter, binom_t fails, int n, int start, int end,
                                int offset, int cap, TA_STATE_T* RESTRICT ta_states,
                                const uint8_t* RESTRICT lit_drop_mask) {
@@ -167,7 +176,11 @@ INLINE_FN t1a_t2_t t1a_t2_params(int t1a_cnt, int t2_cnt) {
     return fb;
 }
 
-// Apply aggregated T1a and T2 feedbacks.
+/*
+ * Apply aggregated T1a and T2 feedbacks to literals in [start, end), all with literal value `lit_val`.
+ *   lit_val true:  T1a increment by t1a_cnt minus failures, up to MAX_TA_STATE.
+ *   lit_val false: T1a decrement, then T2 increment by t2_cnt, up to INCLUDE_STATE.
+ */
 INLINE_FN bool apply_t1a_t2_fb(ull rng_key, uint* RESTRICT rng_counter, t1a_t2_t fb, int start, int end, int offset,
                                bool lit_val, TA_STATE_T* RESTRICT ta_states, const uint8_t* RESTRICT lit_drop_mask) {
     bool crossed;
@@ -182,7 +195,8 @@ INLINE_FN bool apply_t1a_t2_fb(ull rng_key, uint* RESTRICT rng_counter, t1a_t2_t
 }
 
 /*
- * Apply t1a and t2 feedbacks to one thermometer features' literals in range [start, end).
+ * Apply t1a and t2 feedbacks to one thermometer feature's literals in range [start, end), for feature value `val`.
+ * Literals [start, start + val) are true and the rest false; the negations are the reverse.
  * Returns true when a literal crosses the include line.
  */
 INLINE_FN bool apply_t1a_t2_therm_feat(ull rng_key, uint* RESTRICT rng_counter, t1a_t2_t fb, int start, int end,
@@ -199,6 +213,8 @@ INLINE_FN bool apply_t1a_t2_therm_feat(ull rng_key, uint* RESTRICT rng_counter, 
     return crossed;
 }
 
+// T1a and T2 for one binary feature with value `val`, literal `lit`. Of the literal and its negation, the true one
+// gets t1a_cnt - fail, the false one is decremented by `dec`, then gets T2. Without negations, only `lit` is updated.
 INLINE_FN bool t1a_t2_binary_feat(t1a_t2_t fb, TA_STATE_T* RESTRICT ta_states, const uint8_t* RESTRICT lit_drop_mask,
                                   int lit, bool val, int fail, int dec) {
     int neg = NEGATED_LITERALS ? lit + N_LITERALS / 2 : lit;
@@ -215,8 +231,9 @@ INLINE_FN bool t1a_t2_binary_feat(t1a_t2_t fb, TA_STATE_T* RESTRICT ta_states, c
 }
 
 /*
- * Apply t1a and t2 feedbacks to multiple binary features.
- * Returns true when a literal crosses the include line.
+ * Apply t1a and t2 feedbacks to binary features [fid_start, fid_end), the lanes splitting them. Each lane handles two
+ * features per step, so one draw gives the random counts for both. Returns true when a literal crosses the include
+ * line.
  */
 INLINE_FN bool apply_t1a_t2_binary_feats(ull rng_key, uint* RESTRICT rng_counter, t1a_t2_t fb,
                                          const FBOUND_T* RESTRICT Xe, int patch_idx_y, int patch_idx_x,

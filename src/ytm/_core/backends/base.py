@@ -18,6 +18,12 @@ ArrayT = TypeVar("ArrayT")
 
 
 class BaseDevice(abc.ABC, Generic[BuffersT, ConfigT, ArrayT]):
+    """Model state and kernels on one device. Subclasses implement the CPU and CUDA backends.
+
+    Construction runs ``_setup`` (toolchain, compile), then, inside ``_ctx``: ``_init_consts``, ``_init_params``
+    or ``_restore_params`` from ``state``, ``_bind``, and the fit buffers.
+    """
+
     xp: types.ModuleType
     _src_suffix: str  # suffix of this backend's kernel sources, ".c" or ".cu"
 
@@ -64,7 +70,7 @@ class BaseDevice(abc.ABC, Generic[BuffersT, ConfigT, ArrayT]):
 
     @abc.abstractmethod
     def _to_host(self, arr: ArrayT) -> np.ndarray:
-        """Copy an array from device to host"""
+        """Copy an array from device to host."""
 
     @abc.abstractmethod
     def _to_dev(self, arr: np.ndarray) -> ArrayT:
@@ -84,6 +90,7 @@ class BaseDevice(abc.ABC, Generic[BuffersT, ConfigT, ArrayT]):
         return N
 
     def _batches(self, N: int, desc: str, bytes_per_sample: int) -> Iterator[tuple[int, int]]:
+        """``(start, end)`` of batches sized by :meth:`_chunk_size`, with a progress bar."""
         bs = self._chunk_size(N, bytes_per_sample)
         with pbar.bar(None, total=N, desc=desc) as bar:
             for start in range(0, N, bs):
@@ -158,7 +165,11 @@ class BaseDevice(abc.ABC, Generic[BuffersT, ConfigT, ArrayT]):
         raise NotImplementedError(f"set_threads is not supported on {self.device_config.device!r}.")
 
     def set_feat_drop(self, fids: int | list[int], value: int) -> None:
-        """Set a feature to be ignored."""
+        """Drop (``value=1``) or restore (``value=0``) raw features ``fids`` during fit.
+
+        A dropped feature is skipped when matching clauses, and its literals, negations included, get no
+        feedback. Inference ignores the drop.
+        """
         cfg = self.config
         half = cfg._n_literals // 2
         for fid in [fids] if isinstance(fids, int) else fids:
@@ -176,13 +187,15 @@ class BaseDevice(abc.ABC, Generic[BuffersT, ConfigT, ArrayT]):
 
     # =========Pack clauses============
     @abc.abstractmethod
-    def pack_clauses(self, force_repack: bool = False, full: bool = False): ...
+    def pack_clauses(self, force_repack: bool = False, full: bool = False):
+        """Repack the clauses whose TA states changed since the last pack, or all of them with ``force_repack``.
+        A clause scan stops at its first contradiction unless ``full``."""
 
     # =========Fit methods and hooks============
     @staticmethod
     @abc.abstractmethod
     def _fit_buffers_cls() -> type[BuffersT]:
-        """FitBuffers class to use for this model. Needed when subclasses want to set there on Buffer class."""
+        """FitBuffers class to use. Subclasses override it to add their own buffers."""
 
     def fit_sample(self, i: int) -> None:
         """Fit sample ``i`` of the current chunk."""
@@ -227,8 +240,8 @@ class BaseDevice(abc.ABC, Generic[BuffersT, ConfigT, ArrayT]):
 
         Parameters
         ----------
-        X : ndarray of shape (N, n_features)
-            Prepared inputs.
+        X : ndarray of shape (N, H, W, C)
+            Prepared inputs, from :meth:`~ytm._core.config.BaseTMConfig.prepare_X`.
 
         force_repack : bool, default=False
             Force repacking of all the clauses.
@@ -265,7 +278,7 @@ class BaseDevice(abc.ABC, Generic[BuffersT, ConfigT, ArrayT]):
 
     def vote_sensitivity(self, X: np.ndarray, force_repack: bool = False) -> np.ndarray:
         """Change in the class sums when one feature is set to each of its values, shape (N, n_feats, V, n_classes).
-        NaN for the values outside a feature's range."""
+        NaN for the values outside a feature's range. See :meth:`~ytm._core.base.BaseTM.vote_sensitivity`."""
         cfg = self.config
         N = X.shape[0]
         n_feats = cfg._n_raw_patch_feats
@@ -321,7 +334,7 @@ class BaseDevice(abc.ABC, Generic[BuffersT, ConfigT, ArrayT]):
 
     # =========Transform============
     def transform(self, X: np.ndarray, force_repack: bool = False) -> np.ndarray:
-        """Calculate clause activations."""
+        """Clause outputs of prepared ``X``, shape (N, n_clause_banks, n_clauses), int8."""
         cfg = self.config
         N = X.shape[0]
         x_bytes = self._sample_bytes(X)
@@ -334,7 +347,7 @@ class BaseDevice(abc.ABC, Generic[BuffersT, ConfigT, ArrayT]):
         return out.reshape(N, cfg._n_clause_banks, cfg._n_clauses)
 
     def transform_patchwise(self, X: np.ndarray, force_repack: bool = False) -> np.ndarray:
-        """Patchwise Clause activations."""
+        """Clause outputs per patch of prepared ``X``, shape (N, n_clause_banks, n_clauses, n_patches_y, n_patches_x), int8."""
         cfg = self.config
         N = X.shape[0]
         x_bytes = self._sample_bytes(X)
@@ -348,19 +361,19 @@ class BaseDevice(abc.ABC, Generic[BuffersT, ConfigT, ArrayT]):
 
     @abc.abstractmethod
     def _clause_outputs(self, Xb: ArrayT, bs: int) -> ArrayT:
-        """Clause activations for a batch of samples."""
+        """Clause outputs for a batch of samples."""
 
     @abc.abstractmethod
     def _patch_outputs(self, Xb: ArrayT, bs: int) -> ArrayT:
-        """Patchwise Clause activations for a batch of samples."""
+        """Clause outputs per patch for a batch of samples."""
 
     # =========WAC and WIC============
     @abc.abstractmethod
     def wic(self, class_id: int, polarity: int, pw_th: float = 0.0, force_repack: bool = False) -> np.ndarray:
-        """Calculate WIC score."""
+        """WIC score, shape (H, W, C). See :meth:`~ytm._core.base.BaseTM.wic`."""
 
     def wac(self, X: np.ndarray, target_classes: np.ndarray, polarity: int, force_repack: bool = False) -> np.ndarray:
-        """Calculate WAC score."""
+        """WAC score of prepared ``X``, shape (N, H, W, C). See :meth:`~ytm._core.base.BaseTM.wac`."""
         cfg = self.config
         N = X.shape[0]
         x_bytes = self._sample_bytes(X)
@@ -380,13 +393,17 @@ class BaseDevice(abc.ABC, Generic[BuffersT, ConfigT, ArrayT]):
 
     # =========Getters============
     def get_ta_states(self) -> np.ndarray:
+        """Host copy of the TA states, shape (n_clause_banks, n_clauses, n_literals)."""
         cfg = self.config
         return self._to_host(self.ta_states).reshape(cfg._n_clause_banks, cfg._n_clauses, cfg._n_literals)
 
     def get_weights(self) -> np.ndarray:
+        """Host copy of the clause weights, shape (n_clauses, n_classes)."""
         return self._to_host(self.clause_weights)
 
     def get_patch_weights(self) -> np.ndarray:
+        """Host copy of the patch weights, shape (n_clause_banks, n_clauses, n_patches_y, n_patches_x).
+        Raises ``RuntimeError`` without ``track_patch_weights``."""
         cfg = self.config
         if not cfg.track_patch_weights:
             raise RuntimeError("`track_patch_weights` must be True to get the patch weights.")
@@ -419,7 +436,8 @@ class BaseDevice(abc.ABC, Generic[BuffersT, ConfigT, ArrayT]):
         }
 
     def load_state_dict(self, state: dict) -> None:
-        """Written in place, so anything already pointing at these arrays stays valid."""
+        """Load a state from :meth:`get_state_dict`. Written in place, so anything already pointing at these
+        arrays stays valid. Marks every clause for repacking."""
         with self._ctx():
             self.ta_states[:] = self.xp.asarray(state["ta_states"])
             self.clause_weights[:] = self.xp.asarray(state["clause_weights"])

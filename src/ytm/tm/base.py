@@ -66,7 +66,7 @@ class BaseTM(CoreBaseTM):
             Inputs, each feature within ``[feat_mins, feat_maxs]``.
 
         force_repack : bool, default=False
-            Repack every clause first, not only the changed ones.
+            Force repacking of all the clauses.
 
         clip_class_sums : bool, default=False
             Clip the class sums to ``[T_min, T_max]``.

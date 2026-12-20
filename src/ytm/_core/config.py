@@ -10,6 +10,7 @@ from .reprs import call_repr, dataclass_args
 
 
 def enum_to_header(prefix: str, enum_cls: type[IntEnum]) -> str:
+    """``#define {prefix}_{NAME} {value}`` for each enum member, so C and python share the codes."""
     return "".join(f"#define {prefix}_{m.name} {m.value}\n" for m in enum_cls)
 
 
@@ -23,6 +24,7 @@ class Feedback(IntEnum):
 
 
 def _get_unsigned_type(val: int):
+    """Smallest unsigned (numpy dtype, C type) holding ``val`` distinct values."""
     if val <= (1 << 8):
         _dtype, _ctype = np.uint8, "uint8_t"
     elif val <= (1 << 16):
@@ -120,6 +122,8 @@ class BaseTMConfig:
 
     # clause weights
     weight_init: Any = 1
+    """Initial clause weight magnitude. Accepted values are defined by each model's config."""
+
     weighted: bool = True
     """Learn clause weights. False keeps the initial weights."""
 
@@ -154,6 +158,7 @@ class BaseTMConfig:
         return call_repr(type(self).__name__, *dataclass_args(self))
 
     def __post_init__(self):
+        """Validate the fields, then derive the internal sizes, dtypes and the kernel header."""
         self._resolve_scalars()
         self._resolve_geometry()
         self._resolve_states()
@@ -391,7 +396,23 @@ class BaseTMConfig:
 """
 
     def prepare_X(self, X: np.ndarray) -> np.ndarray:
-        """Check X against the feature bounds and shift it to ``[0, therm_bits]``, shaped ``(N, *self._dim)``."""
+        """Check X against the feature bounds and shift it to ``[0, therm_bits]``.
+
+        Parameters
+        ----------
+        X : array-like of int, shape ``(N, *dim)`` or ``(N, prod(dim))``
+            Inputs, each feature within ``[feat_mins, feat_maxs]``.
+
+        Returns
+        -------
+        ndarray of shape (N, H, W, C)
+            ``X - feat_mins`` in the feature bound dtype (``uint8``, ``uint16`` or ``uint32``), C-contiguous.
+
+        Raises
+        ------
+        AssertionError
+            If the number of features does not match ``dim``, or a value is outside its feature bounds.
+        """
         X = np.asarray(X, order="C")
 
         # number of features match
@@ -410,7 +431,28 @@ class BaseTMConfig:
         return np.asarray((Xv - lo) if np.any(lo) else Xv, dtype=self._fbound_dtype, order="C")
 
     def prepare_Y(self, Y: np.ndarray) -> np.ndarray:
-        """Check Y, and convert any type of provided Y to multihot/onehot."""
+        """Check Y and convert it to one-hot or multi-hot form.
+
+        Parameters
+        ----------
+        Y : array-like
+            Targets in one of these forms:
+
+            - shape (N, n_classes) of 0/1: one-hot or multi-hot, returned as is.
+            - shape (N,) of 0/1 when ``n_classes == 1``: binary.
+            - shape (N,) of class indices in ``[0, n_classes)``: multi-class.
+
+        Returns
+        -------
+        ndarray of shape (N, n_classes)
+            One-hot or multi-hot targets. Class indices are converted to ``int8``; the other forms keep their
+            dtype.
+
+        Raises
+        ------
+        AssertionError
+            If Y contains values outside the form's allowed set.
+        """
         n_classes = self.n_classes
         Y = np.asarray(Y, order="C")
 

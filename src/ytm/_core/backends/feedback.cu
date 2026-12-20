@@ -4,10 +4,12 @@
 #endif
 
 /*
- * Type 1b feedback. Parallelized across all the literals
+ * Type 1b feedback. One warp per (list entry, literal tile). The literals are split into as many tiles as fill the
+ * warps of the grid, each at least T1B_MIN_TILE long. Each tile and lane gets its own RNG stream.
  *
  * Arguments:
- *   seed              RNG key of the current sample
+ *   rng_keys          RNG key of each sample
+ *   e                 index of the current sample
  *   t1b_n             T1b list length
  *   t1b_cid           T1b list clause ids
  *   t1b_cnt           T1b count of each entry
@@ -50,6 +52,8 @@ extern "C" __global__ void update_t1b(const ull* __restrict__ rng_keys, const in
     }
 }
 
+// First feature whose literals start at or after feature literal `x`, N_RAW_PATCH_FEATS when none. Maps a literal
+// tile boundary to a feature boundary.
 __device__ inline int first_feat_from(const NLITS_T* __restrict__ literal_offsets, int x) {
     if (ALL_BINARY_FEATS)
         return x < N_RAW_PATCH_FEATS ? x : N_RAW_PATCH_FEATS;
@@ -65,10 +69,12 @@ __device__ inline int first_feat_from(const NLITS_T* __restrict__ literal_offset
 }
 
 /*
- * Type 1a and Type 2 feedback. Parallelized across the feature tiles.
+ * Type 1a and Type 2 feedback. One warp per (list entry, feature tile). Tiles split the feature literals like
+ * update_t1b, with boundaries moved to the next feature so a feature is never split. Tile 0 also handles the position
+ * literals. Each tile and lane gets its own RNG stream.
  *
  * Arguments:
- *   seed                RNG key of the current sample
+ *   rng_keys            RNG key of each sample
  *   e                   index of the current sample
  *   selected_patch_ids  patch each clause fired on
  *   X                   features of the batch

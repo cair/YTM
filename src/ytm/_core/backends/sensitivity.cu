@@ -3,6 +3,8 @@
 #include "sensitivity.h"
 #endif
 
+// Vote changes of N samples, one warp per (sample, feature), the lanes splitting the classes. Arguments and result as
+// vote_sensitivity() in sensitivity.c.
 extern "C" __global__ void vote_sensitivity(const NFEAT_T* __restrict__ n_misses,
                                             const int32_t* __restrict__ first_miss_id,
                                             const uint32_t* __restrict__ feat_clause_ids,

@@ -16,6 +16,12 @@ float_p = POINTER(c_float)
 
 
 class CPUDevice(BaseDevice[BuffersT, ConfigT, np.ndarray]):
+    """CPU backend: kernels compiled to a shared library with the C toolchain, called through ctypes.
+
+    Arrays are numpy, passed to the kernels as ``p_<name>`` pointers. With more than one thread and no working
+    OpenMP, it warns and runs single threaded.
+    """
+
     _src_suffix = ".c"
     xp = np
 
@@ -77,6 +83,7 @@ class CPUDevice(BaseDevice[BuffersT, ConfigT, np.ndarray]):
         return {name: (core / name).read_text() for name in names}
 
     def set_threads(self, n: int):
+        """Set the OpenMP thread count of the kernels, at least 1."""
         self._n_threads = max(1, n)
         self.lib.set_num_threads(c_int(self._n_threads))
 
@@ -176,6 +183,7 @@ class CPUDevice(BaseDevice[BuffersT, ConfigT, np.ndarray]):
         return class_sums
 
     def _bit_pack_X(self, p_Xb, bs: int) -> np.ndarray | None:
+        """Bit packed batch, shape (bs, n_patches, n_bin_feat_chunks). None unless all features are binary."""
         cfg = self.config
         if not cfg._all_binary_feats:
             return None

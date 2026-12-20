@@ -4,7 +4,8 @@
 #include "pack_clauses.h"
 #endif
 
-// X or Y position literal scan. Returns false on contradiction.
+// X or Y position literal scan, one literal per lane. The highest included literal sets `lo`, the lowest included
+// negation sets `hi`. Stops at a contradiction when `stop`. Returns false on contradiction.
 __device__ inline bool scan_position_axis(const warp_t& warp, const TA_STATE_T* __restrict__ ta_state, int off, int n,
                                           int* __restrict__ lo, int* __restrict__ hi, uint* __restrict__ includes,
                                           bool stop) {
@@ -42,6 +43,8 @@ __device__ inline PositionResult scan_position_literals(const warp_t& warp, cons
     return {pos0, pos1, pos2, pos3, includes, y_ok && x_ok}; // Includes is the warp total, not per lane.
 }
 
+// Feature bounds of one clause, one feature per lane, written to the compact lists in fid order. `includes` of the
+// result is this lane's count. Stops at the first contradiction unless `dont_skip`.
 __device__ inline FeatureResult scan_feature_literals(const warp_t& warp, const TA_STATE_T* __restrict__ ta_state,
                                                       const FBOUND_T* __restrict__ therm_bits,
                                                       const NLITS_T* __restrict__ literal_offsets,
@@ -83,6 +86,8 @@ __device__ inline FeatureResult scan_feature_literals(const warp_t& warp, const 
     return {write_offset, n_includes, all_valid};
 }
 
+// Included and negated feature bits of one clause, each 64 bit chunk from two ballots. All binary features only.
+// Stops at the first contradiction unless `dont_skip`.
 __device__ inline FeatureResult scan_feature_bits(const warp_t& warp, const TA_STATE_T* __restrict__ ta_state,
                                                   uint64_t* __restrict__ pos_bits, uint64_t* __restrict__ neg_bits,
                                                   int dont_skip) {
@@ -122,6 +127,8 @@ __device__ inline FeatureResult scan_feature_bits(const warp_t& warp, const TA_S
     return {n_bounded, n_includes, all_valid};
 }
 
+// Pack every stale clause, one warp per clause, lane 0 writes the per clause results. Arguments and result as
+// pack_clauses() in pack_clauses.c.
 extern "C" __global__ void
 pack_clauses(const TA_STATE_T* __restrict__ global_ta_states, const FBOUND_T* __restrict__ therm_bits,
              const NLITS_T* __restrict__ literal_offsets, PBOUND_T* __restrict__ clause_position_bounds,
@@ -181,6 +188,16 @@ pack_clauses(const TA_STATE_T* __restrict__ global_ta_states, const FBOUND_T* __
     }
 }
 
+/*
+ * First pass of the feature to clause index, one warp per (feature, clause tile).
+ *
+ * Arguments:
+ *   clause_feat_ids, clause_n_feats, clause_pos_bits, clause_neg_bits, has_contra   packed clauses
+ *   n_tiles, tile_len  clause tiles per feature and their length, a multiple of WARP_SIZE
+ *   contains_bits      output, (N_RAW_PATCH_FEATS, ceil(TOTAL_CLAUSES / WARP_SIZE)), bit i of word g set when
+ *                      clause g * WARP_SIZE + i contains the feature and has no contradiction
+ *   tile_n_clauses     output, (N_RAW_PATCH_FEATS, n_tiles) such clauses per tile
+ */
 extern "C" __global__ void count_feat_clauses(const NFEAT_T* __restrict__ clause_feat_ids,
                                               const NFEAT_T* __restrict__ clause_n_feats,
                                               const uint64_t* __restrict__ clause_pos_bits,
@@ -222,6 +239,17 @@ extern "C" __global__ void count_feat_clauses(const NFEAT_T* __restrict__ clause
     }
 }
 
+/*
+ * Second pass of the feature to clause index, one warp per (feature, clause tile). Each tile writes its clauses, in
+ * clause order, from slot tile_starts[tile], with the range each allows on the feature.
+ *
+ * Arguments:
+ *   contains_bits, n_tiles, tile_len  from count_feat_clauses()
+ *   tile_starts                       (N_RAW_PATCH_FEATS * n_tiles,) first slot of each tile
+ *   clause_feat_bounds, clause_feat_ids, clause_n_feats, clause_pos_bits   packed clauses
+ *   feat_clause_ids                   output, clause ids grouped by feature
+ *   feat_clause_ranges                output, [lo, hi] each clause allows on the feature
+ */
 extern "C" __global__ void fill_feat_clauses(const uint32_t* __restrict__ contains_bits,
                                              const uint64_t* __restrict__ tile_starts,
                                              const int n_tiles,

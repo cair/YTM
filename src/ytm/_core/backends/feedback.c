@@ -9,7 +9,8 @@
  * Type 1b feedback. Parallelized across the T1b list entries.
  *
  * Arguments:
- *   seed              RNG key of the current sample
+ *   rng_keys          RNG key of each sample
+ *   e                 index of the current sample
  *   t1b_n             T1b list length
  *   t1b_cid           T1b list clause ids
  *   t1b_cnt           T1b count of each entry
@@ -43,7 +44,7 @@ void update_t1b(const ull* restrict rng_keys, const int e, const uint* restrict 
  * Type 1a and Type 2 feedback. Parallelized across the T1a/T2 list entries.
  *
  * Arguments:
- *   seed                RNG key of the current sample
+ *   rng_keys            RNG key of each sample
  *   e                   index of the current sample
  *   selected_patch_ids  patch each clause fired on
  *   X                   features of the batch

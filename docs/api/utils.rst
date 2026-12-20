@@ -12,8 +12,3 @@ Utils
    Timer
    print_table
    norm_asymmetric
-
-Progress bar
-------------
-
-.. automodule:: ytm.pbar

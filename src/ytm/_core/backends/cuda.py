@@ -11,6 +11,12 @@ from .base import BaseDevice, BuffersT, ConfigT
 
 
 class Launcher:
+    """Launches one kernel with a 1D grid.
+
+    The grid is capped at the number of blocks that can be resident at once, since the kernels loop over their
+    work with grid or warp stride loops.
+    """
+
     def __init__(self, fn: cp.RawKernel, dev: cp.cuda.Device, block_size: int, n_sms: int):
         self.fn = fn
         self.block_size = block_size
@@ -19,11 +25,15 @@ class Launcher:
         self.max_grid_size = max(1, n_sms * per_sm)
 
     def __call__(self, n: int, args: tuple):
+        """Launch with enough blocks for ``n`` threads, up to the cap."""
         grid_size = min(max(1, (n + self.block_size - 1) // self.block_size), self.max_grid_size)
         self.fn((grid_size, 1, 1), (self.block_size, 1, 1), args)
 
 
 class Kernel:
+    """Compiled CUDA module. ``kernel.name`` returns a :class:`Launcher` for kernel ``name``, created on first use
+    and cached."""
+
     def __init__(self, code: str, dev: cp.cuda.Device, block_size: int, n_sms: int):
         self._dev = dev
         self._block_size = block_size
@@ -46,6 +56,12 @@ class Kernel:
 
 
 class CUDADevice(BaseDevice[BuffersT, ConfigT, cp.ndarray]):
+    """CUDA backend: kernels compiled with CuPy, arrays are cupy arrays on GPU ``device_config.n``.
+
+    ``block_size`` is capped at the GPU maximum and rounded down to a multiple of the warp size. Most kernels
+    give one warp to each clause, sample or feature.
+    """
+
     _src_suffix = ".cu"
     _VOTING_MIN_CHUNK_SIZE = 128  # smallest clause chunk one warp sums alone
     _FEAT_INDEX_MIN_TILE = 128  # fewest clauses one warp scans for one feature
@@ -105,6 +121,7 @@ class CUDADevice(BaseDevice[BuffersT, ConfigT, cp.ndarray]):
         return {name: (core / name).read_text() for name in names}
 
     def _chunk_size(self, N, bytes_per_smp):
+        """Samples that fit in free GPU memory, after releasing CuPy's cached blocks."""
         with self.cuda_dev:
             cp.get_default_memory_pool().free_all_blocks()
             free = self.cuda_dev.mem_info[0]
@@ -170,7 +187,8 @@ class CUDADevice(BaseDevice[BuffersT, ConfigT, cp.ndarray]):
         )
 
     def _vote_sum(self, clause_outputs, N: int, class_sums, class_active, chunks: int = 1) -> None:
-        """Class sums of N samples, calculated using chunks"""
+        """Class sums of N samples into ``class_sums``. With ``chunks > 1``, each class sums its clauses in that many
+        chunks in parallel, then the chunks are added in order."""
         n_sums = N * self.config.n_classes
 
         # If one chunk per class sum, then write the class sums directly.
@@ -227,6 +245,8 @@ class CUDADevice(BaseDevice[BuffersT, ConfigT, cp.ndarray]):
         return class_sums
 
     def _bit_pack_X(self, Xb: cp.ndarray, bs: int) -> cp.ndarray:
+        """Bit packed batch, shape (bs, n_patches, n_bin_feat_chunks). A placeholder of shape (1,) unless all
+        features are binary."""
         cfg = self.config
         if not cfg._all_binary_feats:
             return cp.zeros(1, dtype=np.uint64)
@@ -269,6 +289,9 @@ class CUDADevice(BaseDevice[BuffersT, ConfigT, cp.ndarray]):
         n_clauses = cfg._total_clauses
         resident_warps = self.cu.count_feat_clauses.max_grid_size * self._block_size // self._warp_size
 
+        # Split each feature's clause scan into tiles, one warp per (feature, tile): enough tiles to fill the
+        # resident warps, but at least _FEAT_INDEX_MIN_TILE clauses per tile. Tile lengths are a multiple of the
+        # warp size so each ballot word of contains_bits lies in one tile.
         n_tiles = min(-(-resident_warps // n_feats), -(-n_clauses // self._FEAT_INDEX_MIN_TILE))
         tile_len = -(-n_clauses // n_tiles)
         tile_len = -(-tile_len // self._warp_size) * self._warp_size
@@ -294,6 +317,8 @@ class CUDADevice(BaseDevice[BuffersT, ConfigT, cp.ndarray]):
             ),
         )
 
+        # Tiles are in (feature, tile) order, so a cumulative sum gives each tile's first slot, and the first tile
+        # of each feature gives the feature offsets.
         tile_ends = cp.cumsum(tile_n_clauses.ravel(), dtype=np.uint64)
         tile_starts = tile_ends - tile_n_clauses.ravel()
         feat_clause_offsets = cp.concatenate([tile_starts[::n_tiles], tile_ends[-1:]])

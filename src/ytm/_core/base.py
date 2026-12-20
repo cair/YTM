@@ -17,18 +17,26 @@ from .reprs import call_repr, dataclass_args
 
 
 class BaseTM(abc.ABC):
+    """Base class of the TM models: fitting loop, inference, interpretation, saving and device moves.
+
+    Model state and kernels live in ``dev``, the backend for the configured device.
+    """
+
     def __init__(self, config: BaseTMConfig, device_config: DeviceConfig):
         self.dev = self._build_device(config, device_config)
 
     @staticmethod
     @abc.abstractmethod
-    def _config_cls() -> type[BaseTMConfig]: ...
+    def _config_cls() -> type[BaseTMConfig]:
+        """Config class of this model, used to rebuild the config when unpickling."""
 
     @staticmethod
     @abc.abstractmethod
-    def _device_cls(kind: str) -> type[BaseDevice]: ...
+    def _device_cls(kind: str) -> type[BaseDevice]:
+        """Backend class for device kind ``"cpu"`` or ``"cuda"``."""
 
     def _build_device(self, config: BaseTMConfig, device_config: DeviceConfig, state: dict | None = None) -> BaseDevice:
+        """Backend for ``device_config``, restored from ``state`` when given."""
         return self._device_cls(device_config.kind)(config, device_config, state)
 
     @property
@@ -43,6 +51,7 @@ class BaseTM(abc.ABC):
 
     @property
     def _rng(self) -> np.random.Generator:
+        """The backend's RNG, shared by fitting and initialization."""
         return self.dev._rng
 
     def to(self, device: str, **device_kwargs) -> None:
@@ -112,15 +121,15 @@ class BaseTM(abc.ABC):
     def fit_epoch(
         self, X: np.ndarray, Y: np.ndarray, clause_drop_p: float, shuffle: bool = True, force_recompile: bool = False, **kwargs
     ) -> Any:
-        """Fit one epoch.
+        """Fit one epoch. Called by each model's ``fit`` after it prepares the inputs.
 
         Parameters
         ----------
-        X : array-like of int, shape ``(N, *dim)`` or ``(N, prod(dim))``
-            Inputs, each feature within ``[feat_mins, feat_maxs]``.
+        X : ndarray of shape (N, H, W, C)
+            Prepared inputs, from :meth:`~ytm._core.config.BaseTMConfig.prepare_X`.
 
-        Y : array-like, shape (N,) or (N, n_classes)
-            Targets: class indices for classification, or float values for regression.
+        Y : ndarray of shape (N, n_classes), float32
+            Prepared targets, as the model's ``fit`` builds them.
 
         clause_drop_p : float
             Probability of masking each clause for this epoch.
@@ -166,11 +175,11 @@ class BaseTM(abc.ABC):
 
         Parameters
         ----------
-        X : array-like of int, shape ``(N, *dim)`` or ``(N, prod(dim))``
-            Inputs, already cast to the backend's feature dtype.
+        X : ndarray of shape (N, H, W, C)
+            Prepared inputs, from :meth:`~ytm._core.config.BaseTMConfig.prepare_X`.
 
-        Y : array-like, shape (N,) or (N, n_classes)
-            Targets: class indices for classification, or float values for regression.
+        Y : ndarray of shape (N, n_classes), float32
+            Prepared targets, as the model's ``fit`` builds them.
 
         clause_drop_p : float
             Probability of masking each clause for this epoch. Values ``<= 0`` disable dropout.
@@ -237,7 +246,7 @@ class BaseTM(abc.ABC):
         """
 
     def score(self, X: np.ndarray, force_repack: bool = False) -> np.ndarray:
-        """Calculate class sums or model outputs for the given X.
+        """Prediction probabilities of each class.
 
         .. deprecated:: 1.1.0
             ``score`` will be removed in a future release. Use ``decision_function`` for the class sums, or
@@ -249,12 +258,12 @@ class BaseTM(abc.ABC):
             Inputs, each feature within ``[feat_mins, feat_maxs]``.
 
         force_repack : bool, default=False
-            Force a clause repack.
+            Force repacking of all the clauses.
 
         Returns
         -------
         ndarray of shape (N, n_classes), float32
-            Output of each class.
+            Same as :meth:`predict_proba`.
         """
         warnings.warn(
             "`score` is deprecated and will be removed in a future release; use `decision_function` or `predict_proba`.",
@@ -324,8 +333,8 @@ class BaseTM(abc.ABC):
 
         Parameters
         ----------
-        X : array-like of int, shape ``(N, *dim)``
-            Inputs.
+        X : array-like of int, shape ``(N, *dim)`` or ``(N, prod(dim))``
+            Inputs, each feature within ``[feat_mins, feat_maxs]``.
 
         force_repack : bool, default=False
             Force repacking of all the clauses.
@@ -359,7 +368,7 @@ class BaseTM(abc.ABC):
             ``N`` input samples.
 
         force_repack : bool, default=False
-            Repack every clause first, not only the changed ones.
+            Force repacking of all the clauses.
 
         Returns
         -------
@@ -376,7 +385,7 @@ class BaseTM(abc.ABC):
             Inputs, each feature within ``[feat_mins, feat_maxs]``.
 
         force_repack : bool, default=False
-            Force a clause repack.
+            Force repacking of all the clauses.
 
         Returns
         -------
@@ -394,7 +403,7 @@ class BaseTM(abc.ABC):
             Inputs, each feature within ``[feat_mins, feat_maxs]``.
 
         force_repack : bool, default=False
-            Force a clause repack.
+            Force repacking of all the clauses.
 
         Returns
         -------
@@ -427,7 +436,7 @@ class BaseTM(abc.ABC):
             ``[0, 1]``, is at or below this value.
 
         force_repack : bool, default=False
-            Force a clause repack.
+            Force repacking of all the clauses.
 
         Returns
         -------
@@ -463,7 +472,7 @@ class BaseTM(abc.ABC):
             ``+1`` for the clauses with positive weight for the target class, ``-1`` for negative.
 
         force_repack : bool, default=False
-            Force a clause repack.
+            Force repacking of all the clauses.
 
         Returns
         -------
@@ -500,8 +509,8 @@ class BaseTM(abc.ABC):
 
         Returns
         -------
-        ndarray of shape (n_clause_banks, n_clauses, n_patches_y, n_patches_x), uint32
-            Patch weights for convolutional models.
+        ndarray of shape (n_clause_banks, n_clauses, n_patches_y, n_patches_x), int32
+            Number of times each clause picked each patch during fit.
 
         Raises
         ------
@@ -511,11 +520,12 @@ class BaseTM(abc.ABC):
         return self.dev.get_patch_weights()
 
     def get_literals(self) -> np.ndarray:
-        """Get the clauses showing include and excludes only. 1 if the literal is included, 0 if excluded.
+        """Get clause literal inclusions/exclusions.
 
         Returns
         -------
         ndarray of shape (n_clause_banks, n_clauses, n_literals), uint8
+            1 where the literal is included, 0 where excluded.
         """
         return np.asarray(self.get_ta_states() >= self.config._include_state, dtype=np.uint8)
 

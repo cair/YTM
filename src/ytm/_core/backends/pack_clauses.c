@@ -3,6 +3,7 @@
 #include "pack_clauses.h"
 #endif
 
+// Position bounds of one clause. Stops at the first contradiction unless `full`.
 static inline PositionResult scan_position_literals(const TA_STATE_T* restrict ta_state, int full) {
     int pos0 = 0, pos1 = N_PATCHES_Y - 1;
     int pos2 = 0, pos3 = N_PATCHES_X - 1;
@@ -30,6 +31,8 @@ static inline PositionResult scan_position_literals(const TA_STATE_T* restrict t
     return (PositionResult){pos0, pos1, pos2, pos3, includes, valid};
 }
 
+// Feature bounds of one clause, written to the compact feat_ids and feat_bounds lists in fid order. Stops at the
+// first contradiction unless `dont_skip`.
 static inline FeatureResult scan_feature_literals(const TA_STATE_T* restrict ta_state, const FBOUND_T* restrict therm_bits,
                                                   const NLITS_T* restrict literal_offsets, NFEAT_T* restrict feat_ids,
                                                   FBOUND_T* restrict feat_bounds, int dont_skip) {
@@ -58,6 +61,8 @@ static inline FeatureResult scan_feature_literals(const TA_STATE_T* restrict ta_
     return (FeatureResult){write_offset, n_includes, all_valid};
 }
 
+// Included and negated feature bits of one clause, all binary features only. Stops at the first contradiction
+// unless `dont_skip`.
 static inline FeatureResult scan_feature_bits(const TA_STATE_T* restrict ta_state, uint64_t* restrict pos_bits,
                                               uint64_t* restrict neg_bits, int dont_skip) {
     uint n_includes = 0;
@@ -90,6 +95,27 @@ static inline FeatureResult scan_feature_bits(const TA_STATE_T* restrict ta_stat
     return (FeatureResult){n_bounded, n_includes, all_valid};
 }
 
+/*
+ * Pack the TA states of every stale clause into its compact form for evaluation, then mark it synced.
+ *
+ * Without `dont_skip`, a clause scan stops at its first contradiction: the clause can never fire, so its bounds are
+ * not needed. A position contradiction then also gives clause_len 0.
+ *
+ * Arguments:
+ *   global_ta_states        TA states of all clauses
+ *   therm_bits              thermometer bits of each feature
+ *   literal_offsets         first literal of each patch feature
+ *   clause_position_bounds  output, per clause [y_lo, y_hi, x_lo, x_hi] of allowed patches
+ *   clause_feat_bounds      output, per clause [lo, hi] of each bounded feature
+ *   clause_feat_ids         output, per clause ids of its bounded features
+ *   clause_n_feats          output, number of bounded features per clause
+ *   has_contra              output, 1 for clauses with a contradiction
+ *   clause_len              output, number of included literals per clause
+ *   clause_pos_bits         output, per clause included feature bits, all binary features only
+ *   clause_neg_bits         output, per clause included negated feature bits, all binary features only
+ *   is_clause_synced        0 for clauses to pack, set to 1
+ *   dont_skip               scan every literal, even after a contradiction
+ */
 void pack_clauses(const TA_STATE_T* restrict global_ta_states, const FBOUND_T* restrict therm_bits,
                   const NLITS_T* restrict literal_offsets, PBOUND_T* restrict clause_position_bounds,
                   FBOUND_T* restrict clause_feat_bounds, NFEAT_T* restrict clause_feat_ids, NFEAT_T* restrict clause_n_feats,
@@ -138,6 +164,7 @@ void pack_clauses(const TA_STATE_T* restrict global_ta_states, const FBOUND_T* r
     }
 }
 
+// Number of non-contradictory clauses that contain each feature, into feat_n_clauses (N_RAW_PATCH_FEATS,).
 void count_feat_clauses(const NFEAT_T* restrict clause_feat_ids, const NFEAT_T* restrict clause_n_feats,
                         const uint64_t* restrict clause_pos_bits, const uint64_t* restrict clause_neg_bits,
                         const int8_t* restrict has_contra, uint64_t* restrict feat_n_clauses) {
@@ -157,6 +184,11 @@ void count_feat_clauses(const NFEAT_T* restrict clause_feat_ids, const NFEAT_T* 
     }
 }
 
+/*
+ * Feature to clause index: for each feature, the non-contradictory clauses containing it, in clause order, with the
+ * range each allows on the feature. Feature `fid` fills slots [feat_clause_offsets[fid], feat_clause_offsets[fid + 1]),
+ * the offsets from count_feat_clauses().
+ */
 void fill_feat_clauses(const NFEAT_T* restrict clause_feat_ids, const NFEAT_T* restrict clause_n_feats,
                        const uint64_t* restrict clause_pos_bits, const uint64_t* restrict clause_neg_bits,
                        const int8_t* restrict has_contra, const FBOUND_T* restrict clause_feat_bounds,

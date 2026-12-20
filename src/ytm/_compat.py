@@ -1,8 +1,15 @@
-"""Upgrade the pickled state of models saved by older ytm versions.
+"""Models saved by an older ytm version are upgraded when they are loaded, so they work with the installed version.
 
-``migrate_state`` runs every step whose version is newer than the version that saved the model, oldest first. A model
-saved without a ``version`` key was saved by ytm 1.0.x or older. Steps for one major version are kept through the next
-major version, then removed. ytm 2.0 drops the steps that upgrade models saved by 1.x.
+- Every saved model records the ytm version that saved it. Models saved by ytm 1.0.x have no version and are
+  treated as 1.0.
+- Loading a model saved by a newer ytm than the installed one warns that it may not load correctly.
+- A guided model saved by ytm 1.0.x with a custom ``ActLoss`` cannot be upgraded. Recreate the loss with the current
+  ``ActLoss`` API, then load the model again.
+- Upgrades from one major version are kept through the next, then removed: ytm 2.0 drops the upgrades for models
+  saved by ytm 1.x. Before moving to 2.0, load and save such models again with the latest 1.x release.
+
+Ideally, this should happen automatically and just work. But, in certain cases user intervention might be needed to
+make older pickles compatible.
 """
 
 import inspect
@@ -11,6 +18,9 @@ import warnings
 import numpy as np
 
 from . import __version__
+
+# Nothing here is for users; the module docstring is shown in the docs.
+__all__: list[str] = []
 
 
 def _release(version: str) -> tuple[int, ...]:
@@ -60,7 +70,9 @@ _STEPS = [("1.1.0", _to_1_1_0)]
 
 
 def migrate_state(state: dict) -> dict:
-    """Upgrade ``state`` (from ``BaseTM.__getstate__``) in place to the current ytm version, and return it."""
+    """Upgrade ``state`` (from ``BaseTM.__getstate__``) in place to the current ytm version, and return it.
+
+    Runs every step in ``_STEPS`` newer than the saved version, oldest first."""
     current = __version__
     saved = state.get("version", "1.0")
 

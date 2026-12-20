@@ -7,6 +7,7 @@ API Reference
    tm
    guided
    utils
+   misc
    simple
    core
    backends

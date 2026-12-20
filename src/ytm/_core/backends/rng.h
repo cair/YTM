@@ -27,6 +27,7 @@ INLINE_FN float rand_uniform(ull key, uint* RESTRICT counter) {
     return (float)(uint)(x >> 40) * 0x1p-24f; // 24 bits are enough for float32 rands.
 }
 
+// Two uniform floats in [0, 1) from one draw, from bits 40-63 and 8-31.
 INLINE_FN float2 rand_uniform2(ull key, uint* RESTRICT counter) {
     ull x = rand_u64(key, counter);
     return make_float2((float)(uint)(x >> 40) * 0x1p-24f, (float)((uint)x >> 8) * 0x1p-24f);
@@ -37,11 +38,12 @@ INLINE_FN uint rand_int(ull key, uint* RESTRICT counter, uint high) {
     return (uint)(((rand_u64(key, counter) >> 32) * high) >> 32);
 }
 
+// True with probability p. No draw when p <= 0 or p >= 1.
 INLINE_FN bool bernoulli(ull key, uint* RESTRICT counter, float p) {
     return p >= 1.0f || (p > 0.0f && rand_uniform(key, counter) < p);
 }
 
-// Geometric sampling. number of bernoulli(p) trials up to and including the first success.
+// Geometric sampling. Number of bernoulli(p) trials up to and including the first success, INFINITY when p <= 0.
 INLINE_FN float geom_sample(ull rng_key, uint* RESTRICT rng_counter, float p) {
     if (p >= 1.0f)
         return 1.0f;
@@ -107,6 +109,7 @@ INLINE_FN int binom_at_least_one(ull key, uint* RESTRICT counter, binom_t b) {
     return n_success;
 }
 
+// Two independent bernoulli draws, with probabilities pa and pb, from one draw. No draw when both are 0 or 1.
 INLINE_FN int2 bernoulli2(ull key, uint* RESTRICT counter, float pa, float pb) {
     if (!(pa > 0.0f && pa < 1.0f) && !(pb > 0.0f && pb < 1.0f))
         return make_int2(pa >= 1.0f, pb >= 1.0f);
@@ -114,6 +117,7 @@ INLINE_FN int2 bernoulli2(ull key, uint* RESTRICT counter, float pa, float pb) {
     return make_int2(pa >= 1.0f || (pa > 0.0f && u.x < pa), pb >= 1.0f || (pb > 0.0f && u.y < pb));
 }
 
+// Binomial(n_trials, p_success) in two steps: bernoulli(p_any) for any success, then binom_at_least_one for how many.
 INLINE_FN int binomial(ull key, uint* RESTRICT counter, binom_t b) {
     if (b.n_trials == 1)
         return bernoulli(key, counter, b.p_success);
@@ -122,6 +126,7 @@ INLINE_FN int binomial(ull key, uint* RESTRICT counter, binom_t b) {
     return binom_at_least_one(key, counter, b);
 }
 
+// Two independent binomial draws, sharing one draw for the first step.
 INLINE_FN int2 binomial2(ull key, uint* RESTRICT counter, binom_t a, binom_t b) {
     int2 hit = bernoulli2(key, counter, a.p_any, b.p_any);
     if (a.n_trials == 1 && b.n_trials == 1)

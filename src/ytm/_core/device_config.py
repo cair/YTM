@@ -10,6 +10,7 @@ def parse_device(device: str) -> tuple[str, int]:
     device : str
         ``"cpu"``, ``"cpu:N"``, ``"cuda"`` or ``"cuda:N"``. For cpu, ``N`` is the number of
         threads, at least 1, default 1. For cuda, ``N`` is the GPU id, at least 0, default 0.
+        The kind is case-insensitive and may have surrounding whitespace.
 
     Returns
     -------
@@ -59,7 +60,10 @@ class DeviceConfig:
     GPU maximum. Not used on cpu."""
 
     kind: str = field(init=False)
+    """Device kind parsed from ``device``: ``"cpu"`` or ``"cuda"``."""
+
     n: int = field(init=False)
+    """Number parsed from ``device``: thread count for cpu, GPU id for cuda."""
 
     def __post_init__(self):
         self.kind, self.n = parse_device(self.device)
