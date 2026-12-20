@@ -44,7 +44,7 @@ class Classifier(BaseTM):
             Visit the samples in a random order.
 
         clause_drop_p : float, default=0.0
-            Probability of dropping each clause for this epoch (Drop Clause).
+            Probability of dropping each clause for this epoch :cite:p:`sharma2023dropclause`.
 
         label_sampling : bool, default=False
             If True, randomly downsample overrepresented targets for this epoch.

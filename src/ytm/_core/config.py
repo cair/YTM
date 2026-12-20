@@ -73,7 +73,7 @@ class BaseTMConfig:
 
     # convolution
     patch_dim: tuple[int, int] | None = None
-    """Convolution window ``(h, w)``. None means the whole image (no convolution).
+    """Convolution window ``(h, w)`` :cite:p:`granmo2019convolutional`. None means the whole image (no convolution).
     An entry <= 0 or larger than the image uses the full size in that axis."""
 
     stride: tuple[int, int] = (1, 1)
@@ -86,7 +86,7 @@ class BaseTMConfig:
 
     # clause bank
     coalesced: bool = True
-    """One clause bank shared by all classes with per-class weights. False gives each class
+    """One clause bank shared by all classes with per-class weights :cite:p:`glimsdal2021coalesced`. False gives each class
     its own bank."""
 
     negative_clauses: bool = True

@@ -207,8 +207,7 @@ class PackedClauses(AutoPtrs):
         used. Shape (1,) with all binary features.
 
     clause_feat_bounds : array of shape (total_clauses, n_raw_patch_feats, 2)
-        Closed range ``[lower, upper]`` allowed for each of those features, parallel to
-        ``clause_feat_ids``.
+        Closed range ``[lower, upper]`` allowed for each of those features, parallel to ``clause_feat_ids``.
         Shape (1,) with all binary features.
 
     clause_n_feats : array of shape (total_clauses,)

@@ -9,6 +9,8 @@ from .config import TMConfig
 
 
 class BaseTM(CoreBaseTM):
+    """Base class of the discrete TM models :cite:p:`granmo2018tsetlin`."""
+
     @staticmethod
     def _config_cls() -> type[TMConfig]:
         return TMConfig

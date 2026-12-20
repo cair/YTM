@@ -14,7 +14,12 @@ extensions = [
     "numpydoc",
     "myst_parser",
     "sphinx_copybutton",
+    "sphinxcontrib.bibtex",
 ]
+# References live in refs.bib and are listed on api/references.md. Cite with :cite:p:`key`, shown as [Author, year].
+bibtex_bibfiles = ["refs.bib"]
+bibtex_reference_style = "author_year"
+bibtex_default_style = "plain"
 source_suffix = {".rst": "restructuredtext", ".md": "markdown"}
 exclude_patterns = ["_build", "_pages_root", "README.md"]
 templates_path = ["_templates"]
@@ -33,11 +38,14 @@ intersphinx_mapping = {
 }
 
 html_theme = "pydata_sphinx_theme"
+html_title = project
 html_static_path = ["_static"]
 html_theme_options = {
     "switcher": {"json_url": "https://cair.github.io/YTM/stable/_static/switcher.json", "version_match": version},
     "navbar_end": ["version-switcher", "theme-switcher", "navbar-icon-links"],
     "check_switcher": False,
+    "navbar_align": "left",  # nav links right after the title, not aligned with the page content
+    "github_url": "https://github.com/cair/YTM",
 }
 
 

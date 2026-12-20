@@ -10,12 +10,12 @@ A Python implementation of the Tsetlin Machine, running on CPU and CUDA.
 - Timer, Profiler, and other small utils.
 
 Implemented TM variants:
-- Vanilla TM
-- Weighted TM
-- Regression TM
-- Coalesced TM
-- Convolutional TM
-- \*\*\*\*\*\* TM
+- Vanilla TM ([Granmo, 2018](https://arxiv.org/abs/1804.01508))
+- Weighted TM ([Abeyrathna et al., 2021](https://doi.org/10.1109/ACCESS.2021.3049569))
+- Regression TM ([Abeyrathna et al., 2019](https://doi.org/10.1098/rsta.2019.0165))
+- Coalesced TM ([Glimsdal and Granmo, 2021](https://arxiv.org/abs/2108.07594))
+- Convolutional TM ([Granmo et al., 2019](https://arxiv.org/abs/1905.09688))
+- Loss-Guided TM ([Shende et al., 2026](https://arxiv.org/abs/2611.26114))
 
 ## Install
 

@@ -413,7 +413,7 @@ class BaseTM(abc.ABC):
         return self.dev.transform_patchwise(self.config.prepare_X(X), force_repack)
 
     def wic(self, class_id: int, polarity: int, pw_th: float = 0.0, force_repack: bool = False) -> np.ndarray:
-        """Calculate the WIC score, obtained by taking weighted sum of a set of clauses. This does not
+        """Calculate the WIC score :cite:p:`shende2025methodology`, obtained by taking weighted sum of a set of clauses. This does not
         depend on X, does not care about clause activations, and thus provides the **Global
         Interpretation** of the model.
 
@@ -453,7 +453,7 @@ class BaseTM(abc.ABC):
         return self.dev.wic(class_id, polarity, pw_th, force_repack)
 
     def wac(self, X: np.ndarray, target_classes: np.ndarray, polarity: int, force_repack: bool = False) -> np.ndarray:
-        """Calculate the WAC score, obtained by taking the weighted sum of activated clauses for each
+        """Calculate the WAC score :cite:p:`shende2025methodology,clarke2026thirdway`, obtained by taking the weighted sum of activated clauses for each
         sample in ``X``. This provides the **Local Interpretation** of the model for a given input.
 
         .. note::

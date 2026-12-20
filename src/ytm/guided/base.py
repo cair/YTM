@@ -8,6 +8,8 @@ from .config import T_Config, TMConfig
 
 
 class BaseTM(CoreBaseTM):
+    """Base class of the loss-guided TM models :cite:p:`shende2026lossguided`."""
+
     @staticmethod
     def _config_cls() -> type[TMConfig]:
         return TMConfig

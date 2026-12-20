@@ -11,3 +11,4 @@ API Reference
    simple
    core
    backends
+   references

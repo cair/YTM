@@ -29,7 +29,7 @@ class TMConfig(BaseTMConfig):
     with probability ``q / (n_classes - 1)``. The target class always gets feedback."""
 
     weight_init: int = 1
-    """Initial clause weight magnitude, a positive int."""
+    """Initial clause weight magnitude, a positive int. Clause weights are integers :cite:p:`abeyrathna2021integer`."""
 
     def _derive_vars(self):
         super()._derive_vars()

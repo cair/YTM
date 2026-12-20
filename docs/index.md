@@ -4,7 +4,7 @@
 ```{toctree}
 :hidden:
 
-api/index
+API <api/index>
 examples
 changelog
 ```

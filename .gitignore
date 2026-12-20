@@ -24,3 +24,6 @@ bench/results/
 # docs build
 docs/_build/
 docs/api/generated/
+
+# marimo session cache
+__marimo__/

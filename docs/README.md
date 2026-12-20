@@ -10,6 +10,7 @@ Publishing is manual: docs are built locally, committed to the local `gh-pages` 
 |---|---|
 | `conf.py` | Sphinx config. `version` (major.minor) comes from the installed `ytm` package. |
 | `index.md`, `examples.md`, `api/` | Doc pages. |
+| `refs.bib`, `api/references.md` | Cited papers, in BibTeX, and the page listing them. Cite with ``:cite:p:`key` ``, which links to the entry on `api/references.md`. |
 | `_static/switcher.json` | Version list for the version dropdown. |
 | `_pages_root/` | Files for the root of `gh-pages` (`index.html` redirects to `stable/`). |
 | `publish.py` | Init and publish logic used by the pixi tasks below. |
@@ -30,6 +31,7 @@ Every version reads the switcher from `stable/_static/switcher.json`, so older v
 | Command | What it does |
 |---|---|
 | `pixi run -e docs docs` | Build into `docs/_build/html` for local preview. |
+| `pixi run -e docs docs-serve` | Build, serve at `http://127.0.0.1:8000` and rebuild on changes in `docs/` or `src/`. |
 | `pixi run -e docs docs-pages-init` | One time: create `gh-pages` with the root files. Refuses if `gh-pages` exists locally or on `origin`. |
 | `pixi run -e docs docs-publish` | Full rebuild, then commit it to `<major.minor>/` and `stable/` on the local `gh-pages`. |
 

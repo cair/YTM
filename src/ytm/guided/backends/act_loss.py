@@ -446,7 +446,7 @@ class MAE(ActLoss):
 
 
 class Huber(ActLoss):
-    r"""Identity with Huber loss, for regression.
+    r"""Identity with Huber loss :cite:p:`huber1964robust`.
 
     Sets ``decision_threshold=0.0`` and ``normalized=False``. With :math:`\hat{y}_c = z_c` and
     :math:`e_c = y_c - \hat{y}_c`:
@@ -462,11 +462,6 @@ class Huber(ActLoss):
     ----------
     delta : float, default=1.0
         Threshold where loss switches from squared to absolute, must be > 0.
-
-    References
-    ----------
-    .. [1] P. J. Huber, "Robust Estimation of a Location Parameter," *Ann. Math. Statist.*, 35(1):73-101, 1964.
-       `doi:10.1214/aoms/1177703732 <https://doi.org/10.1214/aoms/1177703732>`_
     """
 
     activation_name = "identity"
@@ -489,7 +484,7 @@ class Huber(ActLoss):
 
 
 class ASL(ActLoss):
-    r"""Sigmoid with asymmetric loss, for multi-label classification with many negatives.
+    r"""Sigmoid with asymmetric loss :cite:p:`ridnik2021asymmetric`, for multi-label classification with many negatives.
 
     Sets ``decision_threshold=0.5`` and ``normalized=False``. With :math:`p_c = \operatorname{clip}(\sigma(z_c),
     \varepsilon, 1 - \varepsilon)` and shifted :math:`p_{m,c} = \operatorname{clip}(\max(p_c - m, 0), \varepsilon,
@@ -512,10 +507,6 @@ class ASL(ActLoss):
         Probability margin shifted off negatives, in ``[0, 1)``. ``0`` disables it.
     eps : float, default=1e-7
         Clamps probabilities to ``[eps, 1 - eps]``, must be > 0.
-
-    References
-    ----------
-    .. [1] T. Ridnik et al., "Asymmetric Loss For Multi-Label Classification," *ICCV*, 2021. `arXiv:2009.14119 <https://arxiv.org/abs/2009.14119>`_
     """
 
     activation_name = "sigmoid"
@@ -568,7 +559,7 @@ INLINE_FN float _asl_grad(float y, float y_hat) {{
 
 
 class SCE(ActLoss):
-    r"""Softmax with symmetric cross-entropy, for noisy labels.
+    r"""Softmax with symmetric cross-entropy :cite:p:`wang2019symmetric`, for noisy labels.
 
     Sets ``decision_threshold=0.5`` and ``normalized=True``. With softmax outputs :math:`\hat{y}_c`:
 
@@ -584,11 +575,6 @@ class SCE(ActLoss):
         Weight of the noise-robust reverse cross-entropy term, must be >= 0.
     eps : float, default=1e-4
         Added to targets inside the reverse term's log, must be > 0.
-
-    References
-    ----------
-    .. [1] Y. Wang et al., "Symmetric Cross Entropy for Robust Learning with Noisy Labels," *ICCV*, 2019.
-       `arXiv:1908.06112 <https://arxiv.org/abs/1908.06112>`_
     """
 
     activation_name = "softmax"
@@ -616,7 +602,7 @@ class SCE(ActLoss):
 
 
 class Tversky(ActLoss):
-    r"""Sigmoid with Tversky loss over the classes of a sample, for multi-label classification.
+    r"""Sigmoid with Tversky loss :cite:p:`salehi2017tversky` over the classes of a sample, for multi-label classification.
 
     Sets ``decision_threshold=0.5`` and ``normalized=False``. With :math:`\hat{y}_c = \sigma(z_c)`,
     :math:`\mathrm{TP} = \sum_c y_c \hat{y}_c`, :math:`\mathrm{FP} = \sum_c (1 - y_c) \hat{y}_c`, and
@@ -637,11 +623,6 @@ class Tversky(ActLoss):
         Weight of false negatives, must be >= 0. Larger ``beta`` favors recall.
     eps : float, default=1e-7
         Added to numerator and denominator, must be > 0.
-
-    References
-    ----------
-    .. [1] S. S. M. Salehi, D. Erdogmus, and A. Gholipour, "Tversky Loss Function for Image Segmentation Using 3D
-       Fully Convolutional Deep Networks," *MLMI (MICCAI)*, 2017. `arXiv:1706.05721 <https://arxiv.org/abs/1706.05721>`_
     """
 
     activation_name = "sigmoid"
@@ -671,7 +652,7 @@ class Tversky(ActLoss):
 
 
 class FocalBCE(ActLoss):
-    r"""Sigmoid with focal binary cross-entropy per class, for imbalanced binary and multi-label classification.
+    r"""Sigmoid with focal binary cross-entropy :cite:p:`lin2017focal` per class, for imbalanced binary and multi-label classification.
 
     Sets ``decision_threshold=0.5`` and ``normalized=False``. With :math:`\hat{y}_c = \sigma(z_c)`:
 
@@ -688,10 +669,6 @@ class FocalBCE(ActLoss):
         Weight of the positive term, in ``[0, 1]``. The negative term gets ``1 - alpha``.
     gamma : float, default=2.0
         Focusing exponent, must be >= 0. Higher values focus on harder examples; ``0`` gives weighted BCE.
-
-    References
-    ----------
-    .. [1] T.-Y. Lin et al., "Focal Loss for Dense Object Detection," *ICCV*, 2017. `arXiv:1708.02002 <https://arxiv.org/abs/1708.02002>`_
     """
 
     activation_name = "sigmoid"
@@ -729,7 +706,7 @@ INLINE_FN float _focal_bce_grad(float y, float y_hat, float z) {{
 
 
 class FocalCE(ActLoss):
-    r"""Softmax with focal cross-entropy, for imbalanced single-label classification.
+    r"""Softmax with focal cross-entropy :cite:p:`lin2017focal`, for imbalanced single-label classification.
 
     Sets ``decision_threshold=0.5`` and ``normalized=True``. With softmax outputs :math:`\hat{y}_c`:
 
@@ -745,10 +722,6 @@ class FocalCE(ActLoss):
         Focusing exponent, must be >= 0. Higher values focus on harder examples; ``0`` gives CE.
     eps : float, default=1e-7
         Floors ``1 - p`` and is added to ``p`` in the gradient denominator, must be > 0.
-
-    References
-    ----------
-    .. [1] T.-Y. Lin et al., "Focal Loss for Dense Object Detection," *ICCV*, 2017. `arXiv:1708.02002 <https://arxiv.org/abs/1708.02002>`_
     """
 
     activation_name = "softmax"
@@ -783,7 +756,7 @@ INLINE_FN float _focal_ce_g(float y, float p, float log_p) {{
 
 
 class CumulativeLogitLoss(ActLoss):
-    r"""Sigmoid with the ordinal (cumulative logit) negative log-likelihood, for targets on ``n_levels + 1`` levels.
+    r"""Sigmoid with the ordinal (cumulative logit) negative log-likelihood :cite:p:`mccullagh1980regression`, for targets on ``n_levels + 1`` levels.
 
     Inherits ``decision_threshold=None`` and ``normalized=False``. For level :math:`k \in \{0, \dots, n\}` given by
     :math:`y = k / n` and thresholds :math:`c_0 = -\infty < c_1 < \dots < c_n < c_{n+1} = +\infty` with
@@ -805,11 +778,6 @@ class CumulativeLogitLoss(ActLoss):
         ``(n_classes, n_levels)`` when ``per_output`` is True. See :meth:`from_Y`.
     per_output : bool, default=False
         One row of thresholds per output (True) or shared thresholds (False).
-
-    References
-    ----------
-    .. [1] P. McCullagh, "Regression Models for Ordinal Data," *J. R. Stat. Soc. B*, 42(2), 1980.
-       `doi:10.1111/j.2517-6161.1980.tb01109.x <https://doi.org/10.1111/j.2517-6161.1980.tb01109.x>`_
     """
 
     activation_name = "sigmoid"

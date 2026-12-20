@@ -8,7 +8,7 @@ from .config import RegressionConfig, T_Config
 
 
 class RegressionTM(BaseTM):
-    """TM for regression: one real-valued target per sample.
+    """TM for regression :cite:p:`abeyrathna2019regression`: one real-valued target per sample.
 
     Targets in ``y_range`` are scaled to class sums in ``[0, T]``, and predictions are scaled back.
     Defaults differ from :class:`~ytm.tm.config.RegressionConfig`: ``negative_clauses=False``.
@@ -80,7 +80,7 @@ class RegressionTM(BaseTM):
             Visit the samples in a random order.
 
         clause_drop_p : float, default=0.0
-            Probability of dropping each clause for this epoch (Drop Clause).
+            Probability of dropping each clause for this epoch :cite:p:`sharma2023dropclause`.
         """
         assert X.shape[0] == Y.shape[0], "X and Y must have the same number of samples"
         encoded_Y = np.asarray(self._encode_Y(self.config.prepare_Y(Y)), dtype=np.float32, order="C")
