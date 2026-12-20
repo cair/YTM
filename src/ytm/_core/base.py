@@ -273,7 +273,7 @@ class BaseTM(abc.ABC):
 
         return self.dev.infer(self.config.prepare_X(X), force_repack)[1]
 
-    def decision_function(self, X: np.ndarray, force_repack: bool = False) -> np.ndarray:
+    def calc_class_sums(self, X: np.ndarray, force_repack: bool = False) -> np.ndarray:
         """Class sums (``v``) of each class.
 
         Parameters
@@ -290,6 +290,10 @@ class BaseTM(abc.ABC):
             ``v`` of each class.
         """
         return self.infer(X, force_repack).v
+
+    def decision_function(self, X: np.ndarray, force_repack: bool = False) -> np.ndarray:
+        """Same as :meth:`calc_class_sums`, under the scikit-learn name."""
+        return self.calc_class_sums(X, force_repack)
 
     def predict_proba(self, X: np.ndarray, force_repack: bool = False) -> np.ndarray:
         """Prediction probabilities (``y_prob``) of each class.

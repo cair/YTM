@@ -57,6 +57,22 @@ class Classifier(BaseTM):
         lambda_ = cfg.lambda_ if lambda_ is None else lambda_
         return self.fit_epoch(cfg.prepare_X(X), Y, clause_drop_p, shuffle, force_recompile, lr=lr, lambda_=lambda_)
 
+    def _threshold(self, decision_threshold: float | None) -> float | None:
+        """``decision_threshold`` if given, else the one of ``act_loss``."""
+        return self.config.act_loss.decision_threshold if decision_threshold is None else decision_threshold
+
+    def _check_prediction(self, out: Inference) -> np.ndarray:
+        """``out.y_pred``. Raises when no decision threshold was set, so there are no predictions."""
+        if out.y_pred is None:
+            name = type(self.config.act_loss).__name__
+            raise ValueError(
+                f"Cannot make predictions: the decision threshold of {name} is None. Set one that suits the loss with "
+                "`act_loss.set_decision_threshold(...)`, or pass `decision_threshold=` to this call. If no threshold is "
+                "intended for this loss (for example `CumulativeLogitLoss`), use `decision_function` for the model "
+                "output z, or `predict_proba` for the output probabilities and then do the prediction manually."
+            )
+        return out.y_pred
+
 
 class MultiClassTM(Classifier):
     """Guided TM for multi-class classification: each sample has exactly one of ``n_classes`` classes.
@@ -162,13 +178,13 @@ class MultiOutputTM(Classifier):
         Returns
         -------
         Inference
-            - ``y_pred``: predicted labels, 1 where the prediction probability is above ``decision_threshold``, shape (N, n_classes); the prediction probabilities when no threshold is set
+            - ``y_pred``: predicted labels, 1 where the prediction probability is above ``decision_threshold``, shape (N, n_classes). None when no threshold is set
             - ``y_prob``: as :meth:`predict_proba`
             - ``v``: as :meth:`decision_function`
         """
         v, y_prob = self.dev.infer(self.config.prepare_X(X), force_repack)
-        threshold = self.config.act_loss.decision_threshold if decision_threshold is None else decision_threshold
-        y_pred = y_prob if threshold is None else (y_prob > threshold).astype(np.uint32)
+        threshold = self._threshold(decision_threshold)
+        y_pred = None if threshold is None else (y_prob > threshold).astype(np.uint32)
 
         return Inference(y_pred=y_pred, y_prob=y_prob, v=v)
 
@@ -189,9 +205,14 @@ class MultiOutputTM(Classifier):
         Returns
         -------
         ndarray of shape (N, n_classes)
-            Predicted labels, 0 or 1 as uint32. The prediction probabilities when no threshold is set.
+            Predicted labels, 0 or 1 as uint32.
+
+        Raises
+        ------
+        ValueError
+            If no decision threshold is set.
         """
-        return self.infer(X, force_repack, decision_threshold).y_pred
+        return self._check_prediction(self.infer(X, force_repack, decision_threshold))
 
 
 class BinaryTM(Classifier):
@@ -241,13 +262,13 @@ class BinaryTM(Classifier):
         Returns
         -------
         Inference
-            - ``y_pred``: predicted output, 1 where the prediction probability is above ``decision_threshold``, shape (N,); the prediction probability when no threshold is set
+            - ``y_pred``: predicted output, 1 where the prediction probability is above ``decision_threshold``, shape (N,). None when no threshold is set
             - ``y_prob``: as :meth:`predict_proba`
             - ``v``: as :meth:`decision_function`
         """
         v, y_prob = self.dev.infer(self.config.prepare_X(X), force_repack)
-        threshold = self.config.act_loss.decision_threshold if decision_threshold is None else decision_threshold
-        y_pred = y_prob[:, 0] if threshold is None else (y_prob[:, 0] > threshold).astype(np.uint32)
+        threshold = self._threshold(decision_threshold)
+        y_pred = None if threshold is None else (y_prob[:, 0] > threshold).astype(np.uint32)
 
         return Inference(y_pred=y_pred, y_prob=y_prob, v=v)
 
@@ -268,6 +289,11 @@ class BinaryTM(Classifier):
         Returns
         -------
         ndarray of shape (N,)
-            Predicted output, 0 or 1 as uint32. The prediction probability when no threshold is set.
+            Predicted output, 0 or 1 as uint32.
+
+        Raises
+        ------
+        ValueError
+            If no decision threshold is set.
         """
-        return self.infer(X, force_repack, decision_threshold).y_pred
+        return self._check_prediction(self.infer(X, force_repack, decision_threshold))

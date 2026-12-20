@@ -10,12 +10,13 @@ Format: based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 - Added: kernels recompile on the next `fit` or `infer` when the generated code changed (for example new loss parameters).
 - Added: `CumulativeLogitLoss.set_logit_thresholds`.
 - Added: `infer(X)`, returns namedtuple `Inference(y_pred, y_prob, v)`.
+- Added: `calc_class_sums(X)`, the class sums `v`.
 - Added: `vote_sensitivity(X)`, the change in each class sum when one input feature is set to each of its values.
   Shape `(N, n_feats, V, n_classes)`, NaN outside a feature's range. No convolution yet.
 - Removed: `to_prob`; use `predict_proba`.
 - Fixed: `class_active` honored in coalesced feedback and in voting.
 - Some functions with `sklearn` semantics:
-  - `decision_function(X)`: Returns the class sums `v`.
+  - `decision_function(X)`: Returns the class sums `v`, same as `calc_class_sums`.
   - `predict_proba(X)`: Returns the `y_prob`.
   - `predict(X)`: Returns the `y_pred`.
 - Loss-Guided TM:
@@ -29,6 +30,8 @@ Format: based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
   - Added: `prepare_Y` warns when the target rows do not sum to 1, when using activations like `softmax`.
   - Added: `ActLoss.decision_threshold` and `ActLoss.normalized`, with `set_decision_threshold()`.
   - Removed: classifier `decision_threshold` property; use `ActLoss.decision_threshold`.
+  - Binary and multi-label `predict` raise `ValueError` when no decision threshold is set; `infer` returns
+    `y_pred=None`.
   - Removed: `grad` feedback type.
   - Overhauled the `ActLoss` system.
   - Custom `ActLoss` defined with C expressions; `act`, `src` and `ActFn` removed.
@@ -47,6 +50,8 @@ Format: based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 - Loss-Guided TM:
   - Custom `ActLoss` defined with C expressions.
   - Classifier `decision_threshold` property removed.
+  - Binary and multi-label `predict` without a decision threshold raise `ValueError` instead of returning the
+    prediction probabilities.
   - `lambda_` is in new units: divide old values by `NORM` (`n_clauses / 2`, or `n_clauses` without negative clauses). For example, `lambda_=25` with 80000 clauses becomes `6.25e-4`.
 - Removed: `ytm._o` (old implementations), moved to `archive/` in the repo and no longer installed.
 

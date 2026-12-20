@@ -28,6 +28,7 @@ def test_infer_matches_the_single_methods(device, family, kind):
     np.testing.assert_array_equal(out.y_pred, tm.predict(X))
     np.testing.assert_array_equal(out.y_prob, tm.predict_proba(X))
     np.testing.assert_array_equal(out.v, tm.decision_function(X))
+    np.testing.assert_array_equal(out.v, tm.calc_class_sums(X))
 
 
 @pytest.mark.parametrize("kind", ["multi", "binary"])
@@ -44,6 +45,7 @@ def test_discrete_clip_bounds_v_to_T_range(device):
     v = tm.decision_function(X)
 
     np.testing.assert_array_equal(tm.decision_function(X, clip=True), np.clip(v, tm.config._T_min, tm.config._T_max))
+    np.testing.assert_array_equal(tm.calc_class_sums(X, clip=True), tm.decision_function(X, clip=True))
 
 
 @pytest.mark.parametrize(("family", "key"), [("discrete", "v"), ("guided", "y_prob")])
@@ -60,6 +62,30 @@ def test_binary_predict_uses_the_given_or_default_threshold(device, family, key,
 
     np.testing.assert_array_equal(tm.predict(X), (col > default).astype(np.uint32))
     np.testing.assert_array_equal(tm.predict(X, decision_threshold=custom), (col > custom).astype(np.uint32))
+
+
+@pytest.mark.parametrize("kind", ["multiout", "binary"])
+def test_guided_predict_without_threshold_raises(device, kind):
+    from ytm.guided.backends.act_loss import SigmoidBCE
+
+    loss = SigmoidBCE()
+    loss.set_decision_threshold(None)
+    tm = guided(kind, device, act_loss=loss) if kind == "binary" else _multiout(device, loss)
+    X = np.zeros((3, 4), dtype=np.uint32)
+    out = tm.infer(X)
+
+    assert out.y_pred is None
+    np.testing.assert_array_equal(out.y_prob, tm.predict_proba(X))
+    np.testing.assert_array_equal(out.v, tm.decision_function(X))
+    with pytest.raises(ValueError, match="decision threshold of SigmoidBCE is None"):
+        tm.predict(X)
+    assert tm.predict(X, decision_threshold=0.5).shape[0] == len(X)
+
+
+def _multiout(device, loss):
+    from ytm.guided import MultiOutputTM
+
+    return MultiOutputTM(4, 1.0, (4, 1, 1), 3, act_loss=loss, seed=1, device=device)
 
 
 def test_regressors_have_no_prediction_probabilities(device):

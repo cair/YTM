@@ -86,7 +86,7 @@ class BaseTM(CoreBaseTM):
 
         return self.decision_function(X, force_repack, clip=clip_class_sums)
 
-    def decision_function(self, X: np.ndarray, force_repack: bool = False, clip: bool = False) -> np.ndarray:
+    def calc_class_sums(self, X: np.ndarray, force_repack: bool = False, clip: bool = False) -> np.ndarray:
         """Class sums (``v``) of each class.
 
         Parameters
@@ -105,12 +105,16 @@ class BaseTM(CoreBaseTM):
         ndarray of shape (N, n_classes), float32
             ``v`` of each class.
         """
-        v = super().decision_function(X, force_repack)
+        v = super().calc_class_sums(X, force_repack)
 
         if clip:
             v = np.clip(v, self.config._T_min, self.config._T_max)
 
         return v
+
+    def decision_function(self, X: np.ndarray, force_repack: bool = False, clip: bool = False) -> np.ndarray:
+        """Same as :meth:`calc_class_sums`, under the scikit-learn name."""
+        return self.calc_class_sums(X, force_repack, clip=clip)
 
     def predict_proba(self, X: np.ndarray, force_repack: bool = False) -> np.ndarray:
         """Convert class sums to probability.
