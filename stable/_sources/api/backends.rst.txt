@@ -39,6 +39,7 @@ Loss-Guided TM
 .. autosummary::
    :toctree: generated
 
+   base.GuidedDevice
    cpu.CPUDevice
    cuda.CUDADevice
    buffers.GuidedFitBuffers

@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>ytm.guided.backends.act_loss.ASL &#8212; YTM 1.0.1 documentation</title>
+    <title>ytm.guided.backends.act_loss.ASL &#8212; YTM</title>
   
   
   
@@ -38,16 +38,17 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=18bd87630a240e9c25be" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=18bd87630a240e9c25be" />
 
-    <script src="../../_static/documentation_options.js?v=292eb321"></script>
+    <script src="../../_static/documentation_options.js?v=fc837d61"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
     <script src="../../_static/copybutton.js?v=f281be69"></script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <script>DOCUMENTATION_OPTIONS.pagename = 'api/generated/ytm.guided.backends.act_loss.ASL';</script>
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.23.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://cair.github.io/YTM/stable/_static/switcher.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '1.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '1.1';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             false;
         </script>
@@ -59,7 +60,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="1.0" />
+  <meta name="docsearch:version" content="1.1" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -112,7 +113,7 @@
   </button>
   
   
-  <div class="col-lg-3 navbar-header-items__start">
+  <div class=" navbar-header-items__start">
     
       <div class="navbar-item">
 
@@ -127,13 +128,13 @@
   
   
   
-    <p class="title logo__title">YTM 1.0.1 documentation</p>
+    <p class="title logo__title">YTM</p>
   
 </a></div>
     
   </div>
   
-  <div class="col-lg-9 navbar-header-items">
+  <div class=" navbar-header-items">
     
     <div class="me-auto navbar-header-items__center">
       
@@ -143,7 +144,7 @@
     
 <li class="nav-item current active">
   <a class="nav-link nav-internal" href="../index.html">
-    API Reference
+    API
   </a>
 </li>
 
@@ -151,6 +152,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="../../examples.html">
     Examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../changelog.html">
+    Changelog
   </a>
 </li>
 
@@ -208,6 +216,21 @@
   </ul>
 </div></div>
       
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/cair/YTM" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+      
     </div>
     
   </div>
@@ -256,7 +279,7 @@
     
 <li class="nav-item current active">
   <a class="nav-link nav-internal" href="../index.html">
-    API Reference
+    API
   </a>
 </li>
 
@@ -264,6 +287,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="../../examples.html">
     Examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../changelog.html">
+    Changelog
   </a>
 </li>
 
@@ -312,6 +342,21 @@
   </ul>
 </div></div>
         
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/cair/YTM" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+        
       </div>
     
   </div>
@@ -345,8 +390,8 @@
 <li class="toctree-l2"><a class="reference internal" href="ytm.guided.BinaryTM.html">ytm.guided.BinaryTM</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ytm.guided.RegressionTM.html">ytm.guided.RegressionTM</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ytm.guided.config.TMConfig.html">ytm.guided.config.TMConfig</a></li>
-<li class="toctree-l2"><a class="reference internal" href="ytm.guided.config.ActFn.html">ytm.guided.config.ActFn</a></li>
-<li class="toctree-l2"><a class="reference internal" href="ytm.guided.config.FbSignal.html">ytm.guided.config.FbSignal</a></li>
+<li class="toctree-l2"><a class="reference internal" href="ytm.guided.config.DeltaLMethod.html">ytm.guided.config.DeltaLMethod</a></li>
+<li class="toctree-l2"><a class="reference internal" href="ytm.guided.config.RegressionTMConfig.html">ytm.guided.config.RegressionTMConfig</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ytm.guided.backends.act_loss.ActLoss.html">ytm.guided.backends.act_loss.ActLoss</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ytm.guided.backends.act_loss.SoftmaxCE.html">ytm.guided.backends.act_loss.SoftmaxCE</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ytm.guided.backends.act_loss.SigmoidBCE.html">ytm.guided.backends.act_loss.SigmoidBCE</a></li>
@@ -358,16 +403,19 @@
 <li class="toctree-l2"><a class="reference internal" href="ytm.guided.backends.act_loss.Tversky.html">ytm.guided.backends.act_loss.Tversky</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ytm.guided.backends.act_loss.FocalBCE.html">ytm.guided.backends.act_loss.FocalBCE</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ytm.guided.backends.act_loss.FocalCE.html">ytm.guided.backends.act_loss.FocalCE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="ytm.guided.backends.act_loss.CumulativeLogitLoss.html">ytm.guided.backends.act_loss.CumulativeLogitLoss</a></li>
 </ul>
 </details></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../utils.html">Utils</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
 <li class="toctree-l2"><a class="reference internal" href="ytm.utils.Binarizer.html">ytm.utils.Binarizer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ytm.utils.Profiler.html">ytm.utils.Profiler</a></li>
+<li class="toctree-l2"><a class="reference internal" href="ytm.utils.profile.Profile.html">ytm.utils.profile.Profile</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ytm.utils.Timer.html">ytm.utils.Timer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ytm.utils.print_table.html">ytm.utils.print_table</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ytm.utils.norm_asymmetric.html">ytm.utils.norm_asymmetric</a></li>
 </ul>
 </details></li>
+<li class="toctree-l1"><a class="reference internal" href="../misc.html">Miscellaneous</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../simple.html">Simple TM</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
 <li class="toctree-l2"><a class="reference internal" href="ytm.simple.BaseTM.html">ytm.simple.BaseTM</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ytm.simple.MultiClassTM.html">ytm.simple.MultiClassTM</a></li>
@@ -386,6 +434,7 @@
 <li class="toctree-l2"><a class="reference internal" href="ytm._core.initializer.UniformTAInit.html">ytm._core.initializer.UniformTAInit</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ytm._core.initializer.SampleTAInit.html">ytm._core.initializer.SampleTAInit</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ytm._core.info.ClauseInfo.html">ytm._core.info.ClauseInfo</a></li>
+<li class="toctree-l2"><a class="reference internal" href="ytm._core.inference.Inference.html">ytm._core.inference.Inference</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ytm._core.config.enum_to_header.html">ytm._core.config.enum_to_header</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ytm._core.device_config.parse_device.html">ytm._core.device_config.parse_device</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ytm._core.device_config.split_device_kwargs.html">ytm._core.device_config.split_device_kwargs</a></li>
@@ -404,11 +453,13 @@
 <li class="toctree-l2"><a class="reference internal" href="ytm.tm.backends.cpu.CPUDevice.html">ytm.tm.backends.cpu.CPUDevice</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ytm.tm.backends.cuda.CUDADevice.html">ytm.tm.backends.cuda.CUDADevice</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ytm.tm.backends.buffers.TMFitBuffers.html">ytm.tm.backends.buffers.TMFitBuffers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="ytm.guided.backends.base.GuidedDevice.html">ytm.guided.backends.base.GuidedDevice</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ytm.guided.backends.cpu.CPUDevice.html">ytm.guided.backends.cpu.CPUDevice</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ytm.guided.backends.cuda.CUDADevice.html">ytm.guided.backends.cuda.CUDADevice</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ytm.guided.backends.buffers.GuidedFitBuffers.html">ytm.guided.backends.buffers.GuidedFitBuffers</a></li>
 </ul>
 </details></li>
+<li class="toctree-l1"><a class="reference internal" href="../references.html">References</a></li>
 </ul>
 </div>
 </nav></div>
@@ -478,21 +529,123 @@
 <dt class="sig sig-object py" id="ytm.guided.backends.act_loss.ASL">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">ytm.guided.backends.act_loss.</span></span><span class="sig-name descname"><span class="pre">ASL</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">gamma_pos</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gamma_neg</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">4.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">clip</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.05</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">eps</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1e-7</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ytm.guided.backends.act_loss.ASL" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference internal" href="ytm.guided.backends.act_loss.ActLoss.html#ytm.guided.backends.act_loss.ActLoss" title="ytm.guided.backends.act_loss.ActLoss"><code class="xref py py-class docutils literal notranslate"><span class="pre">ActLoss</span></code></a></p>
-<p>Sigmoid with asymmetric loss, for multi-label classification with many negatives.</p>
-<dl class="field-list simple">
+<p>Sigmoid with asymmetric loss <span class="bibtex-citation" id="id1">[<a class="reference internal" href="../references.html#id4" title="Tal Ridnik, Emanuel Ben-Baruch, Nadav Zamir, Asaf Noy, Itamar Friedman, Matan Protter, and Lihi Zelnik-Manor. Asymmetric Loss for Multi-Label Classification. In Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV), 82–91. 2021. arXiv:2009.14119.">Ridnik <em>et al.</em>, 2021</a>]</span>, for multi-label classification with many negatives.</p>
+<p>Sets <code class="docutils literal notranslate"><span class="pre">decision_threshold=0.5</span></code> and <code class="docutils literal notranslate"><span class="pre">normalized=False</span></code>. With <span class="math notranslate nohighlight">\(p_c = \operatorname{clip}(\sigma(z_c),
+\varepsilon, 1 - \varepsilon)\)</span> and shifted <span class="math notranslate nohighlight">\(p_{m,c} = \operatorname{clip}(\max(p_c - m, 0), \varepsilon,
+1 - \varepsilon)\)</span> (<span class="math notranslate nohighlight">\(m = \text{clip}\)</span>):</p>
+<div class="math notranslate nohighlight">
+\[L = -\sum_c \left[
+    y_c (1 - p_c)^{\gamma_+} \log p_c
+    + (1 - y_c) p_{m,c}^{\gamma_-} \log(1 - p_{m,c})
+\right]\]</div>
+<dl class="field-list">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl>
+<dt><strong>gamma_pos</strong><span class="classifier"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><code class="docutils literal notranslate"><span class="pre">float</span></code></a>, default=0.0</span></dt><dd><p>Focusing exponent of the positive term, must be &gt;= 0.</p>
+</dd>
+<dt><strong>gamma_neg</strong><span class="classifier"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><code class="docutils literal notranslate"><span class="pre">float</span></code></a>, default=4.0</span></dt><dd><p>Focusing exponent of the negative term, must be &gt;= 0. Higher values down-weight easy negatives.</p>
+</dd>
+<dt><strong>clip</strong><span class="classifier"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><code class="docutils literal notranslate"><span class="pre">float</span></code></a>, default=0.05</span></dt><dd><p>Probability margin shifted off negatives, in <code class="docutils literal notranslate"><span class="pre">[0,</span> <span class="pre">1)</span></code>. <code class="docutils literal notranslate"><span class="pre">0</span></code> disables it.</p>
+</dd>
+<dt><strong>eps</strong><span class="classifier"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><code class="docutils literal notranslate"><span class="pre">float</span></code></a>, default=1e-7</span></dt><dd><p>Clamps probabilities to <code class="docutils literal notranslate"><span class="pre">[eps,</span> <span class="pre">1</span> <span class="pre">-</span> <span class="pre">eps]</span></code>, must be &gt; 0.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="ytm.guided.backends.act_loss.ASL.act_src_generator">
+<span class="sig-name descname"><span class="pre">act_src_generator</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="headerlink" href="#ytm.guided.backends.act_loss.ASL.act_src_generator" title="Link to this definition">#</a></dt>
+<dd><p>Generate the C source of <code class="docutils literal notranslate"><span class="pre">compute_act(votes,</span> <span class="pre">y_hat,</span> <span class="pre">z_max_out,</span> <span class="pre">log_total_out)</span></code> from <code class="docutils literal notranslate"><span class="pre">activation_expr</span></code>.</p>
+<ul class="simple">
+<li><p>For each output, <code class="docutils literal notranslate"><span class="pre">z</span> <span class="pre">=</span> <span class="pre">votes</span> <span class="pre">/</span> <span class="pre">NORM</span></code> and <code class="docutils literal notranslate"><span class="pre">y_hat</span> <span class="pre">=</span> <span class="pre">activation_expr</span></code>.</p></li>
+<li><p>When <code class="docutils literal notranslate"><span class="pre">normalized</span></code> is True, <code class="docutils literal notranslate"><span class="pre">z_max</span></code> (largest <code class="docutils literal notranslate"><span class="pre">z</span></code> of the sample)
+is computed first, and each output is then divided by the sum over
+all outputs.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">z_max</span></code> and the log of that sum are written to <code class="docutils literal notranslate"><span class="pre">z_max_out</span></code> and
+<code class="docutils literal notranslate"><span class="pre">log_total_out</span></code> (0 when not <code class="docutils literal notranslate"><span class="pre">normalized</span></code>), for the loss. Either
+pointer can be NULL.</p></li>
+</ul>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>gamma_pos</strong><span class="classifier">float, default=0.0</span></dt><dd><p>Focusing exponent of the positive term, must be &gt;= 0.</p>
-</dd>
-<dt><strong>gamma_neg</strong><span class="classifier">float, default=4.0</span></dt><dd><p>Focusing exponent of the negative term, must be &gt;= 0.</p>
-</dd>
-<dt><strong>clip</strong><span class="classifier">float, default=0.05</span></dt><dd><p>Probability margin shifted off the negatives, in <code class="docutils literal notranslate"><span class="pre">[0,</span> <span class="pre">1)</span></code>. 0 turns it off.</p>
-</dd>
-<dt><strong>eps</strong><span class="classifier">float, default=1e-7</span></dt><dd><p>Clamps probabilities to <code class="docutils literal notranslate"><span class="pre">[eps,</span> <span class="pre">1</span> <span class="pre">-</span> <span class="pre">eps]</span></code>, must be &gt; 0.</p>
+<dt><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="docutils literal notranslate"><span class="pre">str</span></code></a></dt><dd><p>C source, added to the kernel code by the backends.</p>
 </dd>
 </dl>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="ytm.guided.backends.act_loss.ASL.delta_l_src_generator">
+<span class="sig-name descname"><span class="pre">delta_l_src_generator</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="headerlink" href="#ytm.guided.backends.act_loss.ASL.delta_l_src_generator" title="Link to this definition">#</a></dt>
+<dd><p>Generate the C source of <code class="docutils literal notranslate"><span class="pre">clause_delta_l</span></code>, the change in loss when one clause output flips.</p>
+<p><code class="docutils literal notranslate"><span class="pre">clause_delta_l(clause,</span> <span class="pre">ck,</span> <span class="pre">votes,</span> <span class="pre">ys,</span> <span class="pre">y_hats,</span> <span class="pre">loss_sums,</span> <span class="pre">loss_sums_per_class,</span> <span class="pre">loss,</span> <span class="pre">clause_weights)</span></code>
+returns <code class="docutils literal notranslate"><span class="pre">loss</span> <span class="pre">-</span> <span class="pre">L(z')</span></code>, where <code class="docutils literal notranslate"><span class="pre">z'</span></code> are the normalized votes with the clause flipped. Only the sums of
+<code class="docutils literal notranslate"><span class="pre">loss_sum_c</span></code> change, so <code class="docutils literal notranslate"><span class="pre">L(z')</span> <span class="pre">=</span> <span class="pre">loss_from_sums(loss_sums</span> <span class="pre">+</span> <span class="pre">ds)</span></code>, with <code class="docutils literal notranslate"><span class="pre">ds</span></code> the change of the per-class
+values. The values before the flip are read from <code class="docutils literal notranslate"><span class="pre">loss_sums_per_class</span></code>, written once per sample by
+<code class="docutils literal notranslate"><span class="pre">compute_loss</span></code>, so they are not recomputed for every clause.</p>
+<ul class="simple">
+<li><p>Not <code class="docutils literal notranslate"><span class="pre">normalized</span></code>: only the classes the clause votes for change.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">normalized</span></code>: every output changes, through the sum over all outputs.</p></li>
+</ul>
+<p>On CUDA the lanes of a warp share the classes of one clause. Uses the functions of
+<a class="reference internal" href="#ytm.guided.backends.act_loss.ASL.loss_src_generator" title="ytm.guided.backends.act_loss.ASL.loss_src_generator"><code class="xref py py-meth docutils literal notranslate"><span class="pre">loss_src_generator()</span></code></a>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="docutils literal notranslate"><span class="pre">str</span></code></a></dt><dd><p>C source, added to the kernel code by the backends.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="ytm.guided.backends.act_loss.ASL.loss_src_generator">
+<span class="sig-name descname"><span class="pre">loss_src_generator</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="headerlink" href="#ytm.guided.backends.act_loss.ASL.loss_src_generator" title="Link to this definition">#</a></dt>
+<dd><p>Generate the C source of the loss from the loss expressions.</p>
+<p>Generates, in order:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">preamble</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">loss_sum_c_&lt;name&gt;(c,</span> <span class="pre">y,</span> <span class="pre">y_hat,</span> <span class="pre">z,</span> <span class="pre">z_max,</span> <span class="pre">log_total)</span></code> for each key of <code class="docutils literal notranslate"><span class="pre">loss_sum_c</span></code>: its expression for one class.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">loss_from_sums(&lt;sum</span> <span class="pre">names&gt;)</span></code>: <code class="docutils literal notranslate"><span class="pre">loss_expr</span></code> as a function of the sums.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">compute_loss(votes,</span> <span class="pre">ys,</span> <span class="pre">y_hats,</span> <span class="pre">z_max,</span> <span class="pre">log_total,</span> <span class="pre">loss_sums,</span> <span class="pre">loss_sums_per_class,</span> <span class="pre">grad,</span> <span class="pre">loss)</span></code>:</p>
+<ul>
+<li><p>evaluates <code class="docutils literal notranslate"><span class="pre">loss_sum_c</span></code> for every class and sums over the classes.</p></li>
+<li><p>writes the per-class values to <code class="docutils literal notranslate"><span class="pre">loss_sums_per_class</span></code>, sums to <code class="docutils literal notranslate"><span class="pre">loss_sums</span></code>, the loss to <code class="docutils literal notranslate"><span class="pre">loss</span></code> and, per class,
+<code class="docutils literal notranslate"><span class="pre">loss_grad_wrt_z</span></code> to <code class="docutils literal notranslate"><span class="pre">grad</span></code>.</p></li>
+<li><p>any of the four pointers can be NULL, then that output is skipped.</p></li>
+<li><p>in numpy terms, <code class="docutils literal notranslate"><span class="pre">loss_sums</span> <span class="pre">=</span> <span class="pre">loss_sums_per_class.sum(axis=1)</span></code> and <code class="docutils literal notranslate"><span class="pre">loss</span> <span class="pre">=</span> <span class="pre">loss_expr(*loss_sums)</span></code>.</p></li>
+</ul>
+</li>
+</ul>
+<p><code class="docutils literal notranslate"><span class="pre">votes</span></code>, <code class="docutils literal notranslate"><span class="pre">ys</span></code>, <code class="docutils literal notranslate"><span class="pre">y_hats</span></code>, <code class="docutils literal notranslate"><span class="pre">loss_sums</span></code>, <code class="docutils literal notranslate"><span class="pre">loss_sums_per_class</span></code>, <code class="docutils literal notranslate"><span class="pre">grad</span></code>, <code class="docutils literal notranslate"><span class="pre">loss</span></code>, <code class="docutils literal notranslate"><span class="pre">loss_from_sums</span></code>,
+<code class="docutils literal notranslate"><span class="pre">loss_sum_c_&lt;name&gt;</span></code> and <code class="docutils literal notranslate"><span class="pre">&lt;name&gt;_c</span></code> are reserved names.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="docutils literal notranslate"><span class="pre">str</span></code></a></dt><dd><p>C source, added to the kernel code by the backends.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="ytm.guided.backends.act_loss.ASL.set_decision_threshold">
+<span class="sig-name descname"><span class="pre">set_decision_threshold</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="headerlink" href="#ytm.guided.backends.act_loss.ASL.set_decision_threshold" title="Link to this definition">#</a></dt>
+<dd><p>Set the activated output above which <code class="docutils literal notranslate"><span class="pre">predict</span></code> outputs 1.</p>
+<dl class="field-list">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl>
+<dt><strong>value</strong><span class="classifier"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><code class="docutils literal notranslate"><span class="pre">float</span></code></a> or <a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="docutils literal notranslate"><span class="pre">None</span></code></a></span></dt><dd><p>New threshold for binary and multi-label predictions. <code class="docutils literal notranslate"><span class="pre">None</span></code>
+clears the threshold. Regression models ignore this setting.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
 </dd></dl>
 
 </section>
@@ -544,7 +697,13 @@
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ytm.guided.backends.act_loss.ASL"><code class="docutils literal notranslate"><span class="pre">ASL</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ytm.guided.backends.act_loss.ASL"><code class="docutils literal notranslate"><span class="pre">ASL</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ytm.guided.backends.act_loss.ASL.act_src_generator"><code class="docutils literal notranslate"><span class="pre">ASL.act_src_generator()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ytm.guided.backends.act_loss.ASL.delta_l_src_generator"><code class="docutils literal notranslate"><span class="pre">ASL.delta_l_src_generator()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ytm.guided.backends.act_loss.ASL.loss_src_generator"><code class="docutils literal notranslate"><span class="pre">ASL.loss_src_generator()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ytm.guided.backends.act_loss.ASL.set_decision_threshold"><code class="docutils literal notranslate"><span class="pre">ASL.set_decision_threshold()</span></code></a></li>
+</ul>
+</li>
 </ul>
   </nav></div>
 

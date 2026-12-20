@@ -1,0 +1,6 @@
+﻿ytm.guided.backends.base.GuidedDevice
+=====================================
+
+.. currentmodule:: ytm.guided.backends.base
+
+.. autoclass:: GuidedDevice

@@ -23,8 +23,8 @@ Configuration
    :toctree: generated
 
    TMConfig
-   ActFn
-   FbSignal
+   DeltaLMethod
+   RegressionTMConfig
 
 Activations and losses
 ----------------------
@@ -45,3 +45,4 @@ Activations and losses
    Tversky
    FocalBCE
    FocalCE
+   CumulativeLogitLoss
