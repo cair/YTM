@@ -45,7 +45,7 @@ Nothing is pushed by these tasks.
 
 ## Release
 
-1. Bump `version` in `pyproject.toml`.
+1. Bump `version` in `src/ytm/__init__.py`.
 2. For a new major.minor: add an entry to `_static/switcher.json`, move `"preferred": true` and the `(stable)` label to it. Patch releases reuse the major.minor folder, no switcher change.
 3. Commit, merge to `main`, check out `main`.
 4. `git fetch origin`

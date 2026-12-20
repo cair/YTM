@@ -4,6 +4,10 @@ Format: based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-20
+
+**Breaking Change**
+
 ### Changes
 
 - Added: `CumulativeLogitLoss` (ordinal cumulative-logit likelihood for level targets).
@@ -147,7 +151,8 @@ First stable release.
 
 First tagged release.
 
-[Unreleased]: https://github.com/cair/YTM/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/cair/YTM/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/cair/YTM/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/cair/YTM/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/cair/YTM/compare/v0.7.4...v1.0.0
 [0.7.4]: https://github.com/cair/YTM/compare/v0.7.3...v0.7.4
