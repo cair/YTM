@@ -1,0 +1,8 @@
+﻿ytm.guided.config.RegressionTMConfig
+====================================
+
+.. currentmodule:: ytm.guided.config
+
+.. autoclass:: RegressionTMConfig
+   :member-order: bysource
+   :no-inherited-members:

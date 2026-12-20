@@ -1,0 +1,8 @@
+﻿ytm.\_core.inference.Inference
+==============================
+
+.. currentmodule:: ytm._core.inference
+
+.. autoclass:: Inference
+   :member-order: bysource
+   :no-inherited-members:

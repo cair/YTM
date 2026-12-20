@@ -1,0 +1,6 @@
+﻿ytm.guided.config.DeltaLMethod
+==============================
+
+.. currentmodule:: ytm.guided.config
+
+.. autoclass:: DeltaLMethod
