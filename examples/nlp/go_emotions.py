@@ -9,7 +9,7 @@ Usage:
 Examples:
     python go_emotions.py discrete --device cuda:0
     python go_emotions.py guided --device cuda:0                          # ASL, lr 0.05, lambda 6
-    python go_emotions.py guided --act_loss bce --lr 0.5 --lambda 4 --device cuda:0
+    python go_emotions.py guided --act_loss bce --lr 0.5 --lambda 3.6e-4 --device cuda:0
 
 Options:
     - python go_emotions.py <discrete/guided> --help shows all options.
@@ -133,7 +133,7 @@ if __name__ == "__main__":
     # Guided args
     guided = models.add_parser("guided", parents=[common])
     guided.add_argument("--lr", type=float, default=0.05)
-    guided.add_argument("--lambda", dest="lambda_", type=float, default=6.0)
+    guided.add_argument("--lambda", dest="lambda_", type=float, default=5.4e-4)
     guided.add_argument("--act_loss", choices=list(ACT_LOSSES), default="asl")
 
     # Parse args

@@ -8,7 +8,7 @@ Usage:
 Examples:
     python celeba.py discrete --device cuda:0                  # 3x3 conv, 80000 clauses
     python celeba.py guided --act_loss bce --device cuda:0
-    python celeba.py guided --n_clauses 20000 --lambda 10 --device cuda:0 --epochs 20
+    python celeba.py guided --n_clauses 20000 --lambda 1e-3 --device cuda:0 --epochs 20
 
 Options:
     - python celeba.py <discrete/guided> --help shows all options.
@@ -145,7 +145,7 @@ if __name__ == "__main__":
     # Guided args
     guided = models.add_parser("guided", parents=[common])
     guided.add_argument("--lr", type=float, default=1.0)
-    guided.add_argument("--lambda", dest="lambda_", type=float, default=25.0)
+    guided.add_argument("--lambda", dest="lambda_", type=float, default=6.25e-4)
     guided.add_argument("--act_loss", choices=list(ACT_LOSSES), default="asl")
 
     # Parse args

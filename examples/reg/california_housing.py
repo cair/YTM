@@ -112,7 +112,7 @@ if __name__ == "__main__":
     # Guided args
     guided = models.add_parser("guided", parents=[common])
     guided.add_argument("--lr", type=float, default=0.03)
-    guided.add_argument("--lambda", dest="lambda_", type=float, default=30.0)
+    guided.add_argument("--lambda", dest="lambda_", type=float, default=0.24)
     guided.add_argument("--act_loss", choices=list(ACT_LOSSES), default="mse")
 
     # Parse args

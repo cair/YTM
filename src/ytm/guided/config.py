@@ -29,9 +29,9 @@ class TMConfig(BaseTMConfig):
     """Learning rate of the clause weights: ``w -= lr * grad``. ``fit`` can override it per call."""
 
     lambda_: float = 1.0
-    """Feedback rate. A clause gets feedback with probability ``1 - exp(-lambda_ * |delta_L|)``, ``delta_L`` the
-    change in loss when the clause output flips.
-    ``fit`` can override it per call."""
+    """Feedback rate. A clause gets feedback with probability ``1 - exp(-lambda_ * NORM * |delta_L|)``, ``delta_L``
+    the change in loss when the clause output flips. ``NORM * delta_L`` is that change in vote units, so ``lambda_``
+    does not depend on the number of clauses. ``fit`` can override it per call."""
 
     weight_init: Literal["random"] | float | str = "random"
     """Initial clause weight magnitude.

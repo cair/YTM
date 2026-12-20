@@ -21,6 +21,8 @@ Format: based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 - Loss-Guided TM:
   - Optimized the whole `delta_l` mechanism.
   - Added: `delta_l_method` option, `"exact"` (default) or `"first-order"`.
+  - `lambda_` scaled by `NORM`: feedback probability is `1 - exp(-lambda_ * NORM * |delta_L|)`, so `lambda_` does
+    not depend on the number of clauses.
   - Added: `loss_sensitivity(X, Y)`, the change in each sample's loss when one input feature is set to each of its
     values. Shape `(N, n_feats, V)`, NaN outside a feature's range. No convolution yet.
   - Added: classifiers accept soft targets in `[0, 1]`.
@@ -45,6 +47,7 @@ Format: based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 - Loss-Guided TM:
   - Custom `ActLoss` defined with C expressions.
   - Classifier `decision_threshold` property removed.
+  - `lambda_` is in new units: divide old values by `NORM` (`n_clauses / 2`, or `n_clauses` without negative clauses). For example, `lambda_=25` with 80000 clauses becomes `6.25e-4`.
 - Removed: `ytm._o` (old implementations), moved to `archive/` in the repo and no longer installed.
 
 ### Deprecations

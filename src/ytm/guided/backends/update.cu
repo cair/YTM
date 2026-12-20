@@ -156,7 +156,10 @@ __device__ inline uint8_t select_fb_delta_l(const ull seed, ull rng_id, float up
  * Dropped clauses are skipped. Every other clause receives feedback with
  * probability
  *
- *   update_prob = 1 - exp(-lambda_ * abs(delta_L)).
+ *   update_prob = 1 - exp(-lambda_ * NORM * abs(delta_L)).
+ *
+ * NORM * delta_L is the loss change in vote units, so lambda_ does not depend
+ * on the number of clauses.
  *
  * select_fb_delta_l() chooses the feedback type. append_fb_lists() stores the
  * resulting counts in the T1B and combined T1A/T2 lists. List counters must be
@@ -193,7 +196,7 @@ decide_feedback_delta_l(const ull* __restrict__ rng_keys, const int e, const flo
         int ck = clause_output[clause_id];
         bool has_space = (clause_len[clause_id] < (NLITS_T)MAX_INCLUDED_LITERALS);
         float delta_L = delta_l[clause_id];
-        float update_prob = 1.0f - expf(-lambda_ * fabsf(delta_L));
+        float update_prob = 1.0f - expf(-lambda_ * NORM * fabsf(delta_L));
         uint8_t fb = select_fb_delta_l(seed, clause_id, update_prob, delta_L, ck, has_space);
         append_fb_lists(clause_id, fb == FB_T1A, fb == FB_T1B, fb == FB_T2, t1b_n, t1b_cid, t1b_cnt, t1a_t2_n, t1a_t2_cid, t1a_cnt, t2_cnt);
     }

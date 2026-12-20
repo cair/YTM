@@ -92,7 +92,7 @@ if __name__ == "__main__":
     # Guided args
     guided = models.add_parser("guided", parents=[common])
     guided.add_argument("--lr", type=float, default=0.5)
-    guided.add_argument("--lambda", dest="lambda_", type=float, default=3.0)
+    guided.add_argument("--lambda", dest="lambda_", type=float, default=1.5e-4)
 
     # Parse args
     args = parser.parse_args()
