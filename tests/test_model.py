@@ -184,3 +184,34 @@ def test_softmax_targets_not_summing_to_one_warn_and_fit():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         tm.fit(X, Y)
+
+
+def _dropped_literals(tm, fids):
+    cfg = tm.config
+    half = cfg._n_literals // 2
+    lits = []
+    for fid in fids:
+        start = cfg._n_position_feats + int(cfg._literal_offsets[fid])
+        end = cfg._n_position_feats + int(cfg._literal_offsets[fid + 1])
+        lits += list(range(start, end))
+        if cfg.negated_literals:
+            lits += list(range(half + start, half + end))
+    return np.array(lits)
+
+
+@pytest.mark.parametrize("feat_maxs", [1, 3], ids=["binary", "thermometer"])
+def test_feature_drop_survives_a_kernel_recompile(device, feat_maxs):
+    rng = np.random.default_rng(0)
+    X = rng.integers(0, feat_maxs + 1, size=(120, 16), dtype=np.int32)
+    Y = rng.integers(0, 3, size=120)
+    tm = guided("multi", device, n_clauses=32, s=5.0, dim=(4, 4, 1), n_classes=3, feat_maxs=feat_maxs, ta_init="random")
+    fids = [0, 5]
+    lits = _dropped_literals(tm, fids)
+    tm.dev.set_feat_drop(fids, 1)
+    before = tm.get_ta_states()[..., lits]
+
+    for _ in range(3):
+        tm.fit(X, Y, force_recompile=True)
+
+    after = tm.get_ta_states()
+    assert np.array_equal(after[..., lits], before), "dropped literals changed after a recompile"

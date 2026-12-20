@@ -101,6 +101,8 @@ class BaseDevice(abc.ABC, Generic[BuffersT, ConfigT, ArrayT]):
         cfg = self.config
         self.therm_bits = self.xp.asarray(cfg._therm_bits, dtype=cfg._fbound_dtype)
         self.literal_offsets = self.xp.asarray(cfg._literal_offsets, dtype=cfg._nlits_dtype)
+        self.lit_drop_mask = self.xp.zeros(cfg._n_literals, dtype=np.uint8)
+        self.feat_drop_bits = self.xp.zeros(cfg._n_bin_feat_chunks if cfg._all_binary_feats else 1, dtype=np.uint64)
 
     def _init_clauses(self):
         cfg = self.config
@@ -162,15 +164,15 @@ class BaseDevice(abc.ABC, Generic[BuffersT, ConfigT, ArrayT]):
         for fid in [fids] if isinstance(fids, int) else fids:
             start = cfg._n_position_feats + int(cfg._literal_offsets[fid])
             end = cfg._n_position_feats + int(cfg._literal_offsets[fid + 1])
-            self.buf.lit_drop_mask[start:end] = value
+            self.lit_drop_mask[start:end] = value
             if cfg.negated_literals:
-                self.buf.lit_drop_mask[half + start : half + end] = value
+                self.lit_drop_mask[half + start : half + end] = value
             if cfg._all_binary_feats:
                 bit = np.uint64(1) << np.uint64(fid % 64)
                 if value:
-                    self.buf.feat_drop_bits[fid // 64] |= bit
+                    self.feat_drop_bits[fid // 64] |= bit
                 else:
-                    self.buf.feat_drop_bits[fid // 64] &= ~bit
+                    self.feat_drop_bits[fid // 64] &= ~bit
 
     # =========Pack clauses============
     @abc.abstractmethod

@@ -50,6 +50,8 @@ class CPUDevice(BaseDevice[BuffersT, ConfigT, np.ndarray]):
 
         self.p_therm_bits = self.therm_bits.ctypes.data_as(fbound_p)
         self.p_literal_offsets = self.literal_offsets.ctypes.data_as(nlits_p)
+        self.p_lit_drop_mask = self.lit_drop_mask.ctypes.data_as(uint8_p)
+        self.p_feat_drop_bits = self.feat_drop_bits.ctypes.data_as(uint64_p)
 
     def _to_host(self, arr: np.ndarray) -> np.ndarray:
         return arr.copy()
@@ -109,8 +111,8 @@ class CPUDevice(BaseDevice[BuffersT, ConfigT, np.ndarray]):
             c_int(e),
             buf.p_clause_drop_mask,
             buf.p_class_active,
-            buf.p_lit_drop_mask,
-            buf.p_feat_drop_bits,
+            self.p_lit_drop_mask,
+            self.p_feat_drop_bits,
             self.p_literal_offsets,
             buf.p_x_bits,
             pc.p_clause_position_bounds,
@@ -139,7 +141,7 @@ class CPUDevice(BaseDevice[BuffersT, ConfigT, np.ndarray]):
             buf.p_t1b_n,
             buf.p_t1b_cid,
             buf.p_t1b_cnt,
-            buf.p_lit_drop_mask,
+            self.p_lit_drop_mask,
             self.p_ta_states,
             pc.p_is_clause_synced,
         )
@@ -149,7 +151,7 @@ class CPUDevice(BaseDevice[BuffersT, ConfigT, np.ndarray]):
             buf.p_selected_pids,
             buf.p_X,
             self.p_literal_offsets,
-            buf.p_lit_drop_mask,
+            self.p_lit_drop_mask,
             buf.p_t1a_t2_n,
             buf.p_t1a_t2_cid,
             buf.p_t1a_cnt,

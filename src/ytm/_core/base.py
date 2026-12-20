@@ -60,7 +60,18 @@ class BaseTM(abc.ABC):
         self.dev = self._build_device(self.config, DeviceConfig(device=device, **device_kwargs), self.dev.get_state_dict())
 
     def set_threads(self, n: int) -> None:
-        """Set the number of threads to use with OpenMP. Only applicable for CPU device."""
+        """Set the number of threads to use with OpenMP. Only applicable for CPU device.
+
+        Parameters
+        ----------
+        n : int
+            Requested thread count, clamped to at least 1.
+
+        Raises
+        ------
+        NotImplementedError
+            If the model runs on a device other than CPU.
+        """
         self.dev.set_threads(max(1, n))
 
     @staticmethod
@@ -101,7 +112,34 @@ class BaseTM(abc.ABC):
     def fit_epoch(
         self, X: np.ndarray, Y: np.ndarray, clause_drop_p: float, shuffle: bool = True, force_recompile: bool = False, **kwargs
     ) -> Any:
-        """Fit one epoch."""
+        """Fit one epoch.
+
+        Parameters
+        ----------
+        X : array-like of int, shape ``(N, *dim)`` or ``(N, prod(dim))``
+            Inputs, each feature within ``[feat_mins, feat_maxs]``.
+
+        Y : array-like, shape (N,) or (N, n_classes)
+            Targets: class indices for classification, or float values for regression.
+
+        clause_drop_p : float
+            Probability of masking each clause for this epoch.
+
+        shuffle : bool, default=True
+            Visit the samples in a random order.
+
+        force_recompile : bool, default=False
+            Force recompile of kernels even when their source is unchanged.
+
+        **kwargs
+            Backend-specific inputs forwarded to :meth:`start_epoch`, e.g. ``label_probs``, ``lr`` or ``lambda_``.
+
+        Returns
+        -------
+        Any
+            Value returned by :meth:`post_epoch`. Guided models return the epoch loss; discrete models usually
+            return ``None``.
+        """
         dev = self.dev
         with dev._ctx():
             dev._sync_kernels(force_recompile)
@@ -124,7 +162,25 @@ class BaseTM(abc.ABC):
             return out
 
     def start_epoch(self, X: np.ndarray, Y: np.ndarray, clause_drop_p: float, shuffle: bool = True, **kwargs) -> None:
-        """Load the epoch's inputs into the fit buffers, with the visit order, the clause drop mask and the per sample rng keys."""
+        """Load the epoch's inputs into the fit buffers, with the visit order, the clause drop mask and the per sample rng keys.
+
+        Parameters
+        ----------
+        X : array-like of int, shape ``(N, *dim)`` or ``(N, prod(dim))``
+            Inputs, already cast to the backend's feature dtype.
+
+        Y : array-like, shape (N,) or (N, n_classes)
+            Targets: class indices for classification, or float values for regression.
+
+        clause_drop_p : float
+            Probability of masking each clause for this epoch. Values ``<= 0`` disable dropout.
+
+        shuffle : bool, default=True
+            Generate a random visit order instead of visiting the samples in input order.
+
+        **kwargs
+            Backend-specific inputs stored in the fit buffers, e.g. ``label_probs``, ``lr`` or ``lambda_``.
+        """
         cfg, dev = self.config, self.dev
         assert X.dtype == cfg._fbound_dtype, f"X must be {np.dtype(cfg._fbound_dtype)}, got {X.dtype}"
 
@@ -150,16 +206,35 @@ class BaseTM(abc.ABC):
 
     ## ========Hooks========
     def pre_epoch(self) -> None:
-        pass
+        """Hook called once before iterating over the samples of an epoch."""
 
     def post_epoch(self) -> Any:
+        """Hook called once after all samples of an epoch.
+
+        Returns
+        -------
+        Any
+            Becomes the return value of :meth:`fit_epoch`.
+        """
         return None
 
     def pre_sample(self, e: int) -> None:
-        pass
+        """Hook called before fitting sample ``e``.
+
+        Parameters
+        ----------
+        e : int
+            Index of the sample in the epoch's visit order.
+        """
 
     def post_sample(self, e: int) -> None:
-        pass
+        """Hook called after fitting sample ``e``.
+
+        Parameters
+        ----------
+        e : int
+            Index of the sample in the epoch's visit order.
+        """
 
     def score(self, X: np.ndarray, force_repack: bool = False) -> np.ndarray:
         """Calculate class sums or model outputs for the given X.
@@ -262,6 +337,11 @@ class BaseTM(abc.ABC):
             in the units of ``decision_function`` (unclipped). ``V = max(feat_maxs - feat_mins) + 1`` is the largest
             number of values of a feature. Values outside the range of a feature are NaN, and the current value
             gives 0.
+
+        Raises
+        ------
+        NotImplementedError
+            If the model uses convolution.
         """
         cfg = self.config
         if cfg._n_patches > 1:
@@ -331,7 +411,7 @@ class BaseTM(abc.ABC):
         ``class_id`` and ``polarity`` define which set of clauses to use.
 
         .. note::
-            This functions does not normalize the WIC, it simply returns the raw values. Use
+            This function does not normalize the WIC, it simply returns the raw values. Use
             :func:`~ytm.utils.norm_asymmetric` on the scores to normalize them.
 
         Parameters
@@ -353,6 +433,11 @@ class BaseTM(abc.ABC):
         -------
         ndarray of shape (H, W, C), float32
             WIC score per input feature.
+
+        Raises
+        ------
+        ValueError
+            If the model uses convolution and ``config.track_patch_weights`` is ``False``.
         """
         if self.config._n_patches > 1 and not self.config.track_patch_weights:
             raise ValueError("track_patch_weights=True is required for wic() on a convolutional model.")
@@ -363,7 +448,7 @@ class BaseTM(abc.ABC):
         sample in ``X``. This provides the **Local Interpretation** of the model for a given input.
 
         .. note::
-            This functions does not normalize the WAC, it simply returns the raw values. Use
+            This function does not normalize the WAC, it simply returns the raw values. Use
             :func:`~ytm.utils.norm_asymmetric` on the scores to normalize them.
 
         Parameters
@@ -404,7 +489,9 @@ class BaseTM(abc.ABC):
 
         Returns
         -------
-        ndarray of shape (n_clause_banks, n_clauses, n_literals)
+        ndarray of shape (n_clause_banks, n_clauses, n_literals), uint8, uint16 or uint32
+            Automaton state of each clause literal, in the backend's unsigned
+            integer type selected from ``n_states``.
         """
         return self.dev.get_ta_states()
 
@@ -413,7 +500,13 @@ class BaseTM(abc.ABC):
 
         Returns
         -------
-        ndarray of shape (n_clause_banks, n_clauses, n_patches_y, n_patches_x)
+        ndarray of shape (n_clause_banks, n_clauses, n_patches_y, n_patches_x), uint32
+            Patch weights for convolutional models.
+
+        Raises
+        ------
+        RuntimeError
+            If ``config.track_patch_weights`` is ``False``.
         """
         return self.dev.get_patch_weights()
 
