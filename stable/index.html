@@ -414,21 +414,21 @@
 <p>Requires Python &gt;= 3.11.</p>
 <ul>
 <li><p>Using <code class="docutils literal notranslate"><span class="pre">pip</span></code>:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"ytm @ git+https://gitlab.com/cair/YTM.git"</span><span class="w">          </span><span class="c1"># CPU</span>
-pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"ytm[cuda] @ git+https://gitlab.com/cair/YTM.git"</span><span class="w">    </span><span class="c1"># CPU + CUDA</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"ytm @ git+https://github.com/cair/YTM.git"</span><span class="w">          </span><span class="c1"># CPU</span>
+pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"ytm[cuda] @ git+https://github.com/cair/YTM.git"</span><span class="w">    </span><span class="c1"># CPU + CUDA</span>
 </pre></div>
 </div>
 </li>
 <li><p>Using <code class="docutils literal notranslate"><span class="pre">uv</span></code>:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>add<span class="w"> </span><span class="s2">"ytm @ git+https://gitlab.com/cair/YTM.git"</span><span class="w">          </span><span class="c1"># CPU</span>
-uv<span class="w"> </span>add<span class="w"> </span><span class="s2">"ytm[cuda] @ git+https://gitlab.com/cair/YTM.git"</span><span class="w">    </span><span class="c1"># CPU + CUDA</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>add<span class="w"> </span><span class="s2">"ytm @ git+https://github.com/cair/YTM.git"</span><span class="w">          </span><span class="c1"># CPU</span>
+uv<span class="w"> </span>add<span class="w"> </span><span class="s2">"ytm[cuda] @ git+https://github.com/cair/YTM.git"</span><span class="w">    </span><span class="c1"># CPU + CUDA</span>
 </pre></div>
 </div>
 </li>
 <li><p>Using <a class="reference external" href="https://pixi.sh">pixi</a> (<em>Recommended</em>):</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>pixi<span class="w"> </span>add<span class="w"> </span>clang<span class="w"> </span>llvm-openmp<span class="w">                                                  </span><span class="c1"># C compiler + OpenMP for CPU</span>
-pixi<span class="w"> </span>add<span class="w"> </span>--pypi<span class="w"> </span>ytm<span class="w"> </span>--git<span class="w"> </span><span class="s2">"https://gitlab.com/cair/YTM.git"</span><span class="w">            </span><span class="c1"># CPU only</span>
-pixi<span class="w"> </span>add<span class="w"> </span>--pypi<span class="w"> </span><span class="s2">"ytm[cuda]"</span><span class="w"> </span>--git<span class="w"> </span><span class="s2">"https://gitlab.com/cair/YTM.git"</span><span class="w">    </span><span class="c1"># CPU+CUDA</span>
+pixi<span class="w"> </span>add<span class="w"> </span>--pypi<span class="w"> </span>ytm<span class="w"> </span>--git<span class="w"> </span><span class="s2">"https://github.com/cair/YTM.git"</span><span class="w">            </span><span class="c1"># CPU only</span>
+pixi<span class="w"> </span>add<span class="w"> </span>--pypi<span class="w"> </span><span class="s2">"ytm[cuda]"</span><span class="w"> </span>--git<span class="w"> </span><span class="s2">"https://github.com/cair/YTM.git"</span><span class="w">    </span><span class="c1"># CPU+CUDA</span>
 </pre></div>
 </div>
 </li>
@@ -482,7 +482,7 @@ pixi<span class="w"> </span>add<span class="w"> </span>llvm-openmp
 <section id="local-development">
 <h2>Local Development<a class="headerlink" href="#local-development" title="Link to this heading">#</a></h2>
 <p>The environment needed is defined in <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code>.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>git<span class="w"> </span>clone<span class="w"> </span>https://gitlab.com/cair/YTM.git<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">cd</span><span class="w"> </span>YTM
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/cair/YTM.git<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">cd</span><span class="w"> </span>YTM
 pixi<span class="w"> </span>install<span class="w">              </span><span class="c1"># CPU, includes clang and llvm-openmp</span>
 pixi<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </span>cuda<span class="w">      </span><span class="c1"># CUDA</span>
 
